@@ -190,7 +190,7 @@ def format_matrix_summary(m: dict) -> str:
     return (
         f"Дата рождения: {m.get('date')} (полных лет: {m.get('age')})\n"
         f"• Личный квадрат (День/Месяц/Год/Хвост/Центр): {m.get('A')} ({ARCANA_NAMES.get(m.get('A'))}) — {m.get('B')} ({ARCANA_NAMES.get(m.get('B'))}) — {m.get('C')} ({ARCANA_NAMES.get(m.get('C'))}) — {m.get('D')} ({ARCANA_NAMES.get(m.get('D'))}) | Центр: {m.get('E')} ({ARCANA_NAMES.get(m.get('E'))})\n"
-        f"• Родовые углы (верх-лев/верх-прав/низ-прав/низ-лев): {m.get('F')} — {m.get('G')} — {m.get('H')} — {m.get('I']}\n"
+        f"• Родовые углы (верх-лев/верх-прав/низ-прав/низ-лев): {m.get('F')} — {m.get('G')} — {m.get('H')} — {m.get('I')}\n"
         f"• Кармический хвост: {m.get('karmic_tail')}\n"
         f"• Триада талантов: {m.get('talents_triad')}\n"
         f"• 5-точечная линия Любви и Денег: {m.get('love_money_line')}\n"

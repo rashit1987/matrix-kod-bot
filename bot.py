@@ -706,43 +706,6 @@ async def menu_free_question(message: types.Message, state: FSMContext):
             [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
         ]
     )
-    await message.answer("📅 Раздел «Прогноз и Даты» — выбери формат расчёта 👇", reply_markup=kb)
-
-
-@dp.message(F.text == "👨‍👩‍👧 Дети и Семья")
-async def menu_family(message: types.Message, state: FSMContext):
-    await state.clear()
-    uid = message.from_user.id
-    if not await ensure_birth_date(message, state, user_id=uid):
-        return
-    cost_tag = "Безлимит" if uid in ADMIN_IDS else "1 разбор"
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=f"🧒 Таланты и секции ребёнка ({cost_tag})", callback_data="sub_fam_child")],
-            [InlineKeyboardButton(text=f"🤝 Общий язык с ребёнком/родителем ({cost_tag})", callback_data="sub_fam_sync")],
-            [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
-        ]
-    )
-    await message.answer("👨‍👩‍👧 Раздел «Дети и Семья» — выбери задачу 👇", reply_markup=kb)
-
-
-@dp.message(F.text == "✍️ Свой вопрос")
-async def menu_free_question(message: types.Message, state: FSMContext):
-    await state.clear()
-    uid = message.from_user.id
-    parsed = await ensure_birth_date(message, state, user_id=uid)
-    if not parsed:
-        return
-    _, left_q = get_followup_state(uid)
-    if left_q > 0:
-        cost_tag = "Безлимит" if uid in ADMIN_IDS else "списать 1 разбор"
-        kb = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [InlineKeyboardButton(text=f"💬 Уточнить прошлый разбор (осталось {left_q} из 2)", callback_data="ask_followup")],
-                [InlineKeyboardButton(text=f"🆕 Задать новый вопрос по цифрам ({cost_tag})", callback_data="new_free_q")],
-                [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
-            ]
-        )
         await message.answer("У тебя остались неиспользованные уточняющие вопросы по прошлому разбору — что выбираешь? 👇", reply_markup=kb)
         return
     await start_new_free_question(message, state, uid)
@@ -761,6 +724,7 @@ async def start_new_free_question(message: types.Message, state: FSMContext, uid
         "Напиши свою жизненную ситуацию одним сообщением. Если в вопросе участвует другой человек или дата события — впиши их прямо в текст 👇",
         reply_markup=cancel_keyboard(),
     )
+
 @dp.callback_query(F.data == "new_free_q")
 async def cb_new_free_q(callback: types.CallbackQuery, state: FSMContext):
     await callback.answer()

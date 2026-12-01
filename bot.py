@@ -1000,6 +1000,10 @@ async def fallback_handler(message: types.Message, state: FSMContext):
     if parse_date_str(message.text or ""):
         await process_own_date(message, state)
         return
+    report_ctx, left = get_followup_state(message.from_user.id)
+    if report_ctx and left > 0 and (message.text or "").strip() not in MENU_BUTTONS:
+        await process_followup_q(message, state)
+        return
     await state.clear()
     bdate, _, _, _ = get_user_row(message.from_user.id)
     await message.answer(welcome_text(message.from_user.id), reply_markup=main_keyboard())

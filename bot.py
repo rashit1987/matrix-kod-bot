@@ -234,7 +234,7 @@ def buy_keyboard():
 
 def share_bot_keyboard():
     share_txt = quote("🔢 Попробуй ИИ-Нумеролог по Матрице судьбы и Квадрату Пифагора — первый портрет и ежедневный Код дня бесплатно!")
-    share_url = f"https://t.me{quote(SELF_BOT_URL)}&text={share_txt}"
+    share_url = "https://" + "t." + "me/share/url?url=" + quote(SELF_BOT_URL) + "&text=" + share_txt
     return InlineKeyboardMarkup(
         inline_keyboard=[[InlineKeyboardButton(text="📲 Отправить бота другу (бесплатный разбор)", url=share_url)]]
     )

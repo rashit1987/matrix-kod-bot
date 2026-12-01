@@ -671,44 +671,11 @@ async def ask_forecast_type(message: types.Message, state: FSMContext):
 @dp.callback_query(F.data.in_(["run_forecast_month", "run_forecast_year"]))
 async def process_forecast_choice(callback: types.CallbackQuery, state: FSMContext):
     await callback.answer()
-bdate, _, _, _ = get_user_row(callback.from_user.id)
-parsed = parse_date_str(bdate)
+    bdate, _, _, _ = get_user_row(callback.from_user.id)
+    parsed = parse_date_str(bdate)
     if not parsed:
         return
     await callback.message.delete()
-    m = calc_matrix(*parsed)
-    now = datetime.now()
-    if callback.data == "run_forecast_month":
-        month_arc = r22(m.get("E") + r22(now.month) + r22(sum(int(ch) for ch in str(now.year))))
-        math_txt = f"{format_matrix_summary(m)}\nТекущий месяц: {now.strftime('%m.%Y')} | Личный Аркан месяца: {month_arc} ({ARCANA_NAMES.get(month_arc)})"
-        task = (
-            "Сделай практичный прогноз на текущий месяц по личному аркану месяца и Матрице:\n"
-            "1) Главная тема и энергия этого месяца;\n"
-            "2) Где лежат деньги и возможности в ближайшие 30 дней;\n"
-            "3) В каких сферах соблюдать осторожность;\n"
-            "4) Удачные числа месяца (определи по ритму личных чисел) для старта дел и отдыха."
-        )
-        await run_paid_report(callback.message, state, f"📆 ПРОГНОЗ НА МЕСЯЦ ({now.strftime('%m.%Y')})", task, math_txt)
-    else:
-        task = (
-            "Сделай подробный прогноз на текущий год жизни по внешнему кругу Матрицы (октаграмме):\n"
-            "1) Главный урок и энергия текущего возраста;\n"
-            "2) Возможности в карьере, деньгах и личной жизни;\n"
-            "3) Главные риски года и как их обойти;\n"
-            "4) Стратегический совет на год вперёд."
-        )
-        await run_paid_report(callback.message, state, f"🗓 ПРОГНОЗ НА ГОД ЖИЗНИ ({m.get('age')} лет)", task, format_matrix_summary(m))
-
-
-@dp.callback_query(F.data == "ask_followup")
-async def cb_ask_followup(callback: types.CallbackQuery, state: FSMContext):
-    await callback.answer()
-    data = await state.get_data()
-    left = data.get("followups_left", 0)
-    if left <= 0:
-        await callback.message.edit_reply_markup(reply_markup=None)
-        return
-    await callback.message.answer(
     m = calc_matrix(*parsed)
     now = datetime.now()
     if callback.data == "run_forecast_month":
@@ -746,6 +713,7 @@ async def cb_ask_followup(callback: types.CallbackQuery, state: FSMContext):
         reply_markup=cancel_keyboard(),
     )
     await state.set_state(MatrixForm.waiting_followup_q)
+
 
 
 @dp.message(MatrixForm.waiting_followup_q, ~F.text.in_(MENU_BUTTONS))

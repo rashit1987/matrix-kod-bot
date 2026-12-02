@@ -175,13 +175,14 @@ def calc_compatibility(m1: dict, m2: dict) -> dict:
 
 def format_visual_card(m: dict) -> str:
     return (
-        f"🔷 СХЕМА МАТРИЦЫ ({m.get('date')})\n"
-        f"         [{m.get('B'):02d}] Таланты\n"
-        f"   ({m.get('F'):02d})    │    ({m.get('G'):02d})\n"
-        f"[{m.get('A'):02d}] ─── [{m.get('E'):02d}] ─── [{m.get('C'):02d}]\n"
-        f"   ({m.get('I'):02d})    │    ({m.get('H'):02d})\n"
-        f"         [{m.get('D'):02d}] Хвост\n"
-        f"• Хвост: {m.get('karmic_tail')} | Линия Денег: {m.get('love_money_line')}\n\n"
+        f"🧭 ПАСПОРТ МАТРИЦЫ ({m.get('date')})\n"
+        f"• Характер (визитка): {m.get('A')} — {ARCANA_NAMES.get(m.get('A'))}\n"
+        f"• Точка комфорта (центр): {m.get('E')} — {ARCANA_NAMES.get(m.get('E'))}\n"
+        f"• Главный талант: {m.get('B')} — {ARCANA_NAMES.get(m.get('B'))}\n"
+        f"• Денежный потенциал: {m.get('C')} — {ARCANA_NAMES.get(m.get('C'))}\n"
+        f"• Кармический хвост: {m.get('karmic_tail')}\n"
+        f"• Линия Любви и Денег: {m.get('love_money_line')}\n"
+        f"• Число жизненного пути (Пифагор): {m.get('pyth').get('life_path')}\n\n"
     )
 
 

@@ -844,7 +844,7 @@ async def handle_sub_menu(callback: types.CallbackQuery, state: FSMContext):
         try:
             photo = render_matrix_image(m)
             cap = f"🔢 Персональная Матрица ({m.get('date')})\nХвост: {m.get('karmic_tail')} | Таланты: {m.get('talents_triad')}\nЛиния Любви и Денег: {m.get('love_money_line')}"
-            await bot.send_photo (await bot.send_photo(uid, photo, caption=cap)
+            await bot.send_photo(uid, photo, caption=cap)
         except Exception as img_err:
             logging.error(f"Matrix image error: {img_err}")
         await run_paid_report(callback.message, state, f"🧬 ПОЛНЫЙ КОД ЛИЧНОСТИ ({m.get('date')})", task, format_matrix_summary(m), user_id=uid, max_chars=2300)

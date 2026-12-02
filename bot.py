@@ -501,8 +501,9 @@ async def process_own_date(message: types.Message, state: FSMContext):
             try:
                 photo = render_matrix_image(m)
                 await message.answer_photo(photo, caption=f"🔢 Персональная Матрица судьбы для {bdate_str}")
-            except Exception as img_err:
-                logging.error(f"Matrix image error: {img_err}")
+        except Exception as img_err:
+            logging.error(f"Matrix image error: {img_err}")
+            await bot.send_message(uid, f"DEBUG IMG: {img_err}")
             await wait_msg.edit_text(f"✨ ТВОЙ ЭКСПРЕСС-ПОРТРЕТ ({bdate_str})\n\n{report}")
         except Exception as e:
             await wait_msg.edit_text(f"✅ Дата {bdate_str} сохранена! (Сбой сети: {e})")
@@ -804,6 +805,7 @@ async def handle_sub_menu(callback: types.CallbackQuery, state: FSMContext):
             await bot.send_photo(uid, photo, caption=f"🔢 Персональная Матрица судьбы ({m.get('date')})")
         except Exception as img_err:
             logging.error(f"Matrix image error: {img_err}")
+            await bot.send_message(uid, f"DEBUG IMG: {img_err}")
         await run_paid_report(callback.message, state, f"🧬 ПОЛНЫЙ КОД ЛИЧНОСТИ ({m.get('date')})", task, format_matrix_summary(m), user_id=uid, max_chars=2300)
         return
 

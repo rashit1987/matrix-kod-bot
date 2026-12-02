@@ -314,7 +314,7 @@ async def generate_ai_report(topic_instruction: str, math_data: str, max_chars: 
         "• В плюсе: (1–2 конкретных факта, в чём сила)\n"
         "• В минусе (ловушка): (1–2 конкретных сценария, где человек сам себе мешает)\n"
         "• Что делать: (1 прямое, понятное психологическое или организационное действие)\n"
-        "3. Используй ТОЛЬКО переданные числа и арканы. Обращайся на «ты» гендерно-нейтрально (избегай слов в мужском или женском роде).\n"
+        "3. Используй ТОЛЬКО переданные числа и арканы. Пиши чистым, грамотным, естественным русским языком без корявых калек. Обращайся на «ты» СТРОГО гендерно-нейтрально: запрещены любые слова в мужском или женском роде («способен/способна», «должен/должна», «сделал/сделала») и категорически запрещены скобки вроде «сделал(а)» или «готов(а)» — используй плавные безличные обороты («у тебя есть способность», «тебе важно», «в одиночку»).\n"
         "4. ЗАПРЕЩЕНО давать юридические, кредитные или инвестиционные советы (не предлагай брать кредиты, отказываться от выплат по договорам или проводить банкротство), а также ставить медицинские диагнозы.\n"
         f"Пиши короткими рублеными фразами с эмодзи, без звёздочек (**) и решёток (#), строго до {max_chars} символов."
     )
@@ -337,7 +337,7 @@ async def generate_followup_answer(report_context: str, question: str) -> str:
         "Ты — конкретный аналитик по Матрице судьбы. Пользователь задаёт уточняющий вопрос к уже оплаченному разбору из контекста. "
         "ЖЕЛЕЗНЫЕ ПРАВИЛА:\n"
         "1. Отвечай ТОЛЬКО по теме и цифрам уже выданного разбора из контекста. Если пользователь пытается подменить тему (например, разбор был про деньги, а он спрашивает про любовь, совместимость, детей или прогноз на другой период), начни ответ ровно со слова OFFTOPIC и коротко объясни, что для другой темы нужно открыть соответствующий раздел в главном меню.\n"
-        "2. Отвечай короткими, чёткими фактами без воды, обращаясь на «ты» гендерно-нейтрально, без звёздочек, решёток, юридических/кредитных советов и медицинских диагнозов, до 950 символов."
+        "2. Отвечай короткими, чёткими фактами без воды, чистым русским языком. Обращайся на «ты» СТРОГО гендерно-нейтрально без слов мужского/женского рода и без скобок вроде «сам(а)» или «сделал(а)», без звёздочек, решёток, юридических/кредитных советов и медицинских диагнозов, до 950 символов."
     )
     resp = await ai_client.chat.completions.create(
         model="deepseek/deepseek-v4.1-flash-1017-alt-lowcost",
@@ -450,8 +450,6 @@ async def process_own_date(message: types.Message, state: FSMContext):
             await wait_msg.edit_text(f"✅ Дата {bdate_str} сохранена! (Сбой сети: {e})")
     else:
         await message.answer(f"✅ Дата рождения обновлена на {bdate_str}!", reply_markup=main_keyboard())
-
-
 @dp.message(F.text == "💳 Баланс")
 async def show_balance(message: types.Message, state: FSMContext):
     await state.clear()
@@ -508,6 +506,8 @@ async def successful_payment(message: types.Message):
             await bot.send_message(notify_id, f"💰 Оплата в Нумерологии: {uname} (ID: {message.from_user.id}) -> +{added} разборов за {stars_paid} ⭐")
         except Exception:
             pass
+
+
 @dp.message(F.text == "🕸 Ловцы снов")
 async def show_dreamcatchers(message: types.Message, state: FSMContext):
     await state.clear()
@@ -562,8 +562,6 @@ async def run_paid_report(message: types.Message, state: FSMContext, title: str,
     except Exception as e:
         refund_balance(uid)
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), разбор возвращён на баланс.")
-
-
 @dp.message(F.text == "🎁 Код дня (Бесплатно • 1 раз в день)")
 async def daily_code(message: types.Message, state: FSMContext):
     await state.clear()
@@ -687,8 +685,6 @@ async def menu_family(message: types.Message, state: FSMContext):
         ]
     )
     await message.answer("👨‍👩‍👧 Раздел «Дети и Семья» — выбери задачу 👇", reply_markup=kb)
-
-
 @dp.message(F.text == "✍️ Свой вопрос")
 async def menu_free_question(message: types.Message, state: FSMContext):
     await state.clear()
@@ -703,9 +699,9 @@ async def menu_free_question(message: types.Message, state: FSMContext):
             inline_keyboard=[
                 [InlineKeyboardButton(text=f"💬 Уточнить прошлый разбор (осталось {left_q} из 2)", callback_data="ask_followup")],
                 [InlineKeyboardButton(text=f"🆕 Задать новый вопрос по цифрам ({cost_tag})", callback_data="new_free_q")],
-            [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
-        ]
-    )
+                [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
+            ]
+        )
         await message.answer("У тебя остались неиспользованные уточняющие вопросы по прошлому разбору — что выбираешь? 👇", reply_markup=kb)
         return
     await start_new_free_question(message, state, uid)
@@ -724,6 +720,7 @@ async def start_new_free_question(message: types.Message, state: FSMContext, uid
         "Напиши свою жизненную ситуацию одним сообщением. Если в вопросе участвует другой человек или дата события — впиши их прямо в текст 👇",
         reply_markup=cancel_keyboard(),
     )
+
 
 @dp.callback_query(F.data == "new_free_q")
 async def cb_new_free_q(callback: types.CallbackQuery, state: FSMContext):
@@ -883,6 +880,7 @@ async def process_waiting_input(message: types.Message, state: FSMContext):
         task = "Оцени выбранную дату под задачу пользователя по фактам (В плюсе / В минусе / Что делать): 1) Подходит ли дата; 2) Какие риски учесть; 3) Как провести день выгодно."
         await run_paid_report(message, state, f"🎯 ПРОВЕРКА ДАТЫ ({ev[0]:02d}.{ev[1]:02d}.{ev[2]})", task, math_txt, user_id=uid)
         return
+
     if len(valid_dates) >= 2:
         p1, p2 = valid_dates[0], valid_dates[1]
     else:
@@ -997,15 +995,15 @@ async def fallback_handler(message: types.Message, state: FSMContext):
         (message.from_user.id, message.from_user.username),
     )
     conn.commit()
-    if parse_date_str(message.text or ""):
-        await process_own_date(message, state)
-        return
     report_ctx, left = get_followup_state(message.from_user.id)
     if report_ctx and left > 0 and (message.text or "").strip() not in MENU_BUTTONS:
         await process_followup_q(message, state)
         return
-    await state.clear()
     bdate, _, _, _ = get_user_row(message.from_user.id)
+    if not bdate and parse_date_str(message.text or ""):
+        await process_own_date(message, state)
+        return
+    await state.clear()
     await message.answer(welcome_text(message.from_user.id), reply_markup=main_keyboard())
     if not bdate:
         await message.answer("✍️ Напиши свою дату рождения в формате ДД.ММ.ГГГГ (например, 05.09.1989) 👇")
@@ -1019,3 +1017,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+

@@ -277,17 +277,14 @@ def render_matrix_image(m: dict) -> BufferedInputFile:
         draw_circle(nx, ny, nr, fc, bc)
         draw_num(nx, ny, nval, tc, sc)
 
-    rows = []
-    for y in range(H - 1, -1, -1):
-        row = bytearray()
-        for x in range(W):
-            i = (y * W + x) * 3
-            row.extend((buf[i + 2], buf[i + 1], buf[i]))
-        rows.append(bytes(row))
-    pixel_data = b"".join(rows)
-    bmp_header = struct.pack("<2sIHHI", b"BM", 54 + len(pixel_data), 0, 0, 54)
-    dib_header = struct.pack("<IiiHHIIiiII", 40, W, H, 1, 24, 0, len(pixel_data), 2835, 2835, 0, 0)
-    return BufferedInputFile(bmp_header + dib_header + pixel_data, filename=f"matrix_{m.get('date')}.bmp")
+    raw = b"".join(b"\x00" + bytes(buf[y * W * 3:(y + 1) * W * 3]) for y in range(H))
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    ihdr = struct.pack("!IIBBBBB", W, H, 8, 2, 0, 0, 0)
+    png_bytes = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
+    return BufferedInputFile(png_bytes, filename=f"matrix_{m.get('date')}.png")
 
 class MatrixForm(StatesGroup):
     waiting_own_date = State()

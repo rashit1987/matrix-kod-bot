@@ -280,9 +280,9 @@ def render_matrix_image(m: dict) -> BufferedInputFile:
     raw = b"".join(b"\x00" + bytes(buf[y * W * 3:(y + 1) * W * 3]) for y in range(H))
 
     def chunk(tag: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+        return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xFFFFFFFF)
 
-    ihdr = struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0)
+    ihdr = struct.pack("!IIBBBBB", W, H, 8, 2, 0, 0, 0)
     png_bytes = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
     return BufferedInputFile(png_bytes, filename=f"matrix_{m.get('date')}.png")
 class MatrixForm(StatesGroup):

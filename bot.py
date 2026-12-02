@@ -24,23 +24,21 @@ logging.basicConfig(level=logging.INFO)
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 VSEGPT_API_KEY = os.getenv("VSEGPT_API_KEY", "").strip()
-DREAMCATCHERS_URL = os.getenv(
-    "DREAMCATCHERS_CHANNEL_URL",
-    "https://" + "vetkasnov." + "ru",
-).strip()
+DREAMCATCHERS_URL = os.getenv("DREAMCATCHERS_CHANNEL_URL", "https://" + "vetkasnov." + "ru").strip()
 TARO_BOT_URL = "https://" + "t." + "me/taro_snov_bot"
 SELF_BOT_URL = "https://" + "t." + "me/matrix_kod_ai_bot"
 
 ADMIN_IDS = {610828745, 1273001338, 400463365}
 
-session = AiohttpSession(timeout=20)
+session = AiohttpSession(timeout=25)
 bot = Bot(token=BOT_TOKEN, session=session)
 dp = Dispatcher()
 ai_client = AsyncOpenAI(
     api_key=VSEGPT_API_KEY,
     base_url="https://" + "api." + "vsegpt." + "ru/v1",
-    timeout=60.0,
+    timeout=75.0,
 )
+
 DATA_DIR = os.getenv("DATA_DIR", ".").strip() or "."
 os.makedirs(DATA_DIR, exist_ok=True)
 DB_PATH = os.path.join(DATA_DIR, "matrix_bot.db")
@@ -56,6 +54,7 @@ cursor.execute(
     "free_intro_used INTEGER DEFAULT 0, "
     "date_changes INTEGER DEFAULT 0, "
     "last_date_change_ts INTEGER DEFAULT 0, "
+    "active_matrix_date TEXT DEFAULT '', "
     "last_report TEXT DEFAULT '', "
     "followups_left INTEGER DEFAULT 0, "
     "report_ts INTEGER DEFAULT 0)"
@@ -63,6 +62,7 @@ cursor.execute(
 for col_sql in (
     "ALTER TABLE users ADD COLUMN date_changes INTEGER DEFAULT 0",
     "ALTER TABLE users ADD COLUMN last_date_change_ts INTEGER DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN active_matrix_date TEXT DEFAULT ''",
     "ALTER TABLE users ADD COLUMN last_report TEXT DEFAULT ''",
     "ALTER TABLE users ADD COLUMN followups_left INTEGER DEFAULT 0",
     "ALTER TABLE users ADD COLUMN report_ts INTEGER DEFAULT 0",
@@ -72,27 +72,24 @@ for col_sql in (
     except sqlite3.OperationalError:
         pass
 conn.commit()
-
-ARCANA_NAMES = {
-    1: "I Маг", 2: "II Верховная Жрица", 3: "III Императрица", 4: "IV Император",
-    5: "V Иерофант", 6: "VI Влюблённые", 7: "VII Колесница", 8: "VIII Справедливость",
-    9: "IX Отшельник", 10: "X Колесо Фортуны", 11: "XI Сила", 12: "XII Повешенный",
-    13: "XIII Смерть", 14: "XIV Умеренность", 15: "XV Дьявол", 16: "XVI Башня",
-    17: "XVII Звезда", 18: "XVIII Луна", 19: "XIX Солнце", 20: "XX Страшный Суд",
-    21: "XXI Мир", 22: "XXII Шут",
-}
-def r22(n: int) -> int:
+def reduce_22(n: int) -> int:
     n = abs(int(n))
     while n > 22:
         n = sum(int(d) for d in str(n))
     return 22 if n == 0 else n
 
 
-def r9(n: int) -> int:
+def reduce_9(n: int) -> int:
     n = abs(int(n))
     while n > 9:
         n = sum(int(d) for d in str(n))
     return n
+
+
+def triad_str(outer: int, center: int) -> tuple[str, int, int, int]:
+    inner = reduce_22(outer + center)
+    mid = reduce_22(outer + inner)
+    return f"{outer} — {mid} — {inner}", outer, mid, inner
 
 
 def parse_date_str(text: str) -> tuple[int, int, int] | None:
@@ -109,109 +106,357 @@ def parse_date_str(text: str) -> tuple[int, int, int] | None:
         return None
 
 
-def calc_pythagoras(d: int, mo: int, y: int) -> dict:
-    raw_digits = f"{d}{mo}{y}".replace("0", "")
+def calc_pythagoras(day: int, month: int, year: int) -> dict:
+    raw_digits = f"{day}{month}{year}".replace("0", "")
     w1 = sum(int(ch) for ch in raw_digits)
-    w2 = r9(w1)
-    first_nonzero = int(next(iter(raw_digits), "1"))
-    w3 = abs(w1 - 2 * first_nonzero)
-    w4 = r9(w3)
+    w2 = reduce_9(w1)
+    first_nz = int(next(iter(raw_digits), "1"))
+    w3 = abs(w1 - 2 * first_nz)
+    w4 = reduce_9(w3)
     all_str = f"{raw_digits}{w1}{w2}{w3}{w4}"
-    cells = {str(i): (str(i) * all_str.count(str(i)) or "пусто") for i in range(1, 10)}
+    labels = {
+        1: "Характер/воля", 2: "Энергия/ресурс", 3: "Интерес/творчество",
+        4: "Тело/выносливость", 5: "Логика/интуиция", 6: "Труд/мастерство",
+        7: "Удача/чуйка", 8: "Долг/ответственность", 9: "Память/аналитика",
+    }
+    cells = {}
+    for i in range(1, 10):
+        cnt = all_str.count(str(i))
+        cells[f"{i} ({labels[i]})"] = str(i) * cnt if cnt > 0 else "пусто"
     return {"life_path": w2, "work_nums": f"{w1}, {w2}, {w3}, {w4}", "cells": cells}
-def calc_matrix(d: int, mo: int, y: int) -> dict:
-    A, B = r22(d), r22(mo)
-    C = r22(sum(int(ch) for ch in str(y)))
-    D = r22(A + B + C)
-    E = r22(A + B + C + D)
-    F, G, H, I = r22(A + B), r22(B + C), r22(C + D), r22(D + A)
 
-    k_mid = r22(E + D)
-    karmic_tail = f"{k_mid} — {r22(k_mid + D)} — {D}"
-    t_low = r22(B + E)
-    talents_triad = f"{B} — {r22(B + t_low)} — {t_low}"
 
-    rel_entry, fin_entry = r22(E + D), r22(E + C)
-    bal_mid = r22(rel_entry + fin_entry)
-    love_money_line = f"{rel_entry} — {r22(rel_entry + bal_mid)} — {bal_mid} — {r22(bal_mid + fin_entry)} — {fin_entry}"
+def calc_outer_circle(a: int, tl: int, b: int, tr: int, c: int, br: int, d: int, bl: int, exact_age: float) -> dict:
+    anchors = [a, tl, b, tr, c, br, d, bl]
+    full_circle: dict[float, int] = {}
+    for i in range(8):
+        s_val = anchors[i]
+        e_val = anchors[(i + 1) % 8]
+        base = i * 10
+        m5 = reduce_22(s_val + e_val)
+        q25 = reduce_22(s_val + m5)
+        q75 = reduce_22(m5 + e_val)
+        pts = [
+            (0.0, s_val), (1.25, reduce_22(s_val + q25)), (2.5, q25), (3.75, reduce_22(q25 + m5)),
+            (5.0, m5), (6.25, reduce_22(m5 + q75)), (7.5, q75), (8.75, reduce_22(q75 + e_val)),
+        ]
+        for off, val in pts:
+            full_circle[round((base + off) % 80, 2)] = val
 
-    a1, b1 = r22(A + E), r22(B + E)
-    a2, b2 = r22(A + a1), r22(B + b1)
-    chakras = [
-        ("Сахасрара (ясность ума, нервы)", f"{A} — {B} — {r22(A + B)}"),
-        ("Аджна (интуиция, фокус, зрение)", f"{a2} — {b2} — {r22(a2 + b2)}"),
-        ("Вишудха (самовыражение, горло)", f"{a1} — {b1} — {r22(a1 + b1)}"),
-        ("Анахата (эмоции, сердце)", f"{r22(a1 + E)} — {r22(b1 + E)} — {r22(r22(a1 + E) + r22(b1 + E))}"),
-        ("Манипура (воля, статус, ЖКТ)", f"{E} — {E} — {r22(E + E)}"),
-        ("Свадхистана (удовольствие, ресурс)", f"{r22(C + E)} — {r22(D + E)} — {r22(r22(C + E) + r22(D + E))}"),
-        ("Муладхара (опора, тело)", f"{C} — {D} — {r22(C + D)}"),
-    ]
+    eff_age = max(0.0, exact_age) % 80.0
+    keys = sorted(full_circle.keys())
+    cur_idx = 0
+    for idx, k in enumerate(keys):
+        if k <= eff_age:
+            cur_idx = idx
+        else:
+            break
+    prev_idx = (cur_idx - 1) % len(keys)
+    next_idx = (cur_idx + 1) % len(keys)
+    return {
+        "prev_age": keys[prev_idx], "prev_val": full_circle[keys[prev_idx]],
+        "cur_age": keys[cur_idx], "cur_val": full_circle[keys[cur_idx]],
+        "next_age": keys[next_idx], "next_val": full_circle[keys[next_idx]],
+        "all_periods": full_circle,
+    }
 
-    age = datetime.now().year - y
-    octa_keys = list(range(0, 80, 10))
-    octa_vals = [A, F, B, G, C, H, D, I]
-    idx = min(max(age // 10, 0), 7)
-    next_idx = (idx + 1) % 8
-    v_cur = next(val for i, val in enumerate(octa_vals) if i == idx)
-    v_next = next(val for i, val in enumerate(octa_vals) if i == next_idx)
-    year_energy = r22(v_cur + v_next) if (age % 10) >= 4 else v_cur
+
+def _compute_matrix_once(day: int, month: int, year: int) -> dict:
+    a = reduce_22(day)
+    b = reduce_22(month)
+    c = reduce_22(sum(int(ch) for ch in str(year)))
+    d = reduce_22(a + b + c)
+    center = reduce_22(a + b + c + d)
+
+    tl = reduce_22(a + b)
+    tr = reduce_22(b + c)
+    br = reduce_22(c + d)
+    bl = reduce_22(d + a)
+
+    vis_s, _, a_mid, a_in = triad_str(a, center)
+    tal_s, _, b_mid, b_in = triad_str(b, center)
+    bar_s, _, c_mid, c_in = triad_str(c, center)
+    les_s, _, d_mid, d_in = triad_str(d, center)
+
+    act_s, _, _, _ = triad_str(tl, center)
+    st_s, _, _, _ = triad_str(tr, center)
+    act_err_s, _, _, _ = triad_str(br, center)
+    st_err_s, _, _, _ = triad_str(bl, center)
+
+    diag_sum = reduce_22(tl + tr + br + bl)
+    p_mid = reduce_22(center + diag_sum)
+    power_s = f"{center} — {p_mid} — {diag_sum}"
+
+    bal_pt = reduce_22(d_in + c_in)
+    rel_mid = reduce_22(d_in + bal_pt)
+    fin_mid = reduce_22(bal_pt + c_in)
+    sep_mid = reduce_22(a_in + bl)
+
+    g_left = reduce_22(a_in + center)
+    g_top = reduce_22(b_in + center)
+    chakras = {
+        "7_violet": f"{a} — {b} — {reduce_22(a + b)}",
+        "6_blue": f"{a_mid} — {b_mid} — {reduce_22(a_mid + b_mid)}",
+        "5_cyan": f"{a_in} — {b_in} — {reduce_22(a_in + b_in)}",
+        "4_green": f"{g_left} — {g_top} — {reduce_22(g_left + g_top)}",
+        "3_yellow": f"{center} — {center} — {reduce_22(center + center)}",
+        "2_orange": f"{c_in} — {d_in} — {bal_pt}",
+        "1_red": f"{c} — {d} — {reduce_22(c + d)}",
+    }
+
+    sky = reduce_22(b + d)
+    earth = reduce_22(a + c)
+    base_sum = reduce_22(sky + earth)
+
+    ax_act = reduce_22(tl + br)
+    ax_st = reduce_22(tr + bl)
+    soc_bal = reduce_22(ax_act + ax_st)
+    life_vec = reduce_22(base_sum + soc_bal)
+
+    mirrors = []
+    if vis_s == les_s:
+        mirrors.append(f"Визитная карточка ({vis_s}) дублирует Базовый урок ({les_s})")
+    if tal_s == bar_s:
+        mirrors.append(f"Код талантов ({tal_s}) дублирует Материальный барьер ({bar_s})")
+    if act_s == act_err_s:
+        mirrors.append(f"Сила Действия ({act_s}) дублирует Ошибки Действия ({act_err_s})")
+    if st_s == st_err_s:
+        mirrors.append(f"Сила Состояния ({st_s}) дублирует Перекосы Состояния ({st_err_s})")
+    mirror_info = "; ".join(mirrors) if mirrors else "Прямых зеркальных дублей нет"
+
+    now = datetime.now()
+    exact_age = (now - datetime(year, month, day)).days / 365.2425
+    age_years = int(exact_age)
+    outer = calc_outer_circle(a, tl, b, tr, c, br, d, bl, exact_age)
 
     return {
-        "date": f"{d:02d}.{mo:02d}.{y}",
-        "A": A, "B": B, "C": C, "D": D, "E": E, "F": F, "G": G, "H": H, "I": I,
-        "karmic_tail": karmic_tail, "talents_triad": talents_triad, "love_money_line": love_money_line,
-        "chakras": chakras, "age": age, "year_energy": year_energy,
-        "octa_str": ", ".join(f"{k}л:{v}" for k, v in zip(octa_keys, octa_vals)),
-        "pyth": calc_pythagoras(d, mo, y),
+        "date": f"{day:02d}.{month:02d}.{year}",
+        "age": age_years,
+        "raw": {"a": a, "b": b, "c": c, "d": d, "center": center},
+        "pyth": calc_pythagoras(day, month, year),
+        "mirror_info": mirror_info,
+        "center": center,
+        "visit_card": vis_s,
+        "power_code": power_s,
+        "talents": tal_s,
+        "action_strength": act_s,
+        "state_strength": st_s,
+        "base_lesson": les_s,
+        "material_barrier": bar_s,
+        "action_errors": act_err_s,
+        "state_distortions": st_err_s,
+        "finance_line": f"{bal_pt} — {fin_mid} — {c_in}",
+        "relations_line": f"{d_in} — {rel_mid} — {bal_pt}",
+        "balance_point": bal_pt,
+        "boundaries_line": f"{a} — {a_in} — {sep_mid} — {bl}",
+        "chakras": chakras,
+        "base_level": f"Линия Неба: {sky} | Линия Земли: {earth} | Итог базового уровня: {base_sum}",
+        "adv_level": f"Ось Действия: {ax_act} | Ось Состояния: {ax_st} | Социальный баланс: {soc_bal} | Общий вектор: {life_vec}",
+        "outer": outer,
     }
-def calc_compatibility(m1: dict, m2: dict) -> dict:
-    cA, cB = r22(m1.get("A") + m2.get("A")), r22(m1.get("B") + m2.get("B"))
-    cC, cD = r22(m1.get("C") + m2.get("C")), r22(m1.get("D") + m2.get("D"))
-    cE = r22(m1.get("E") + m2.get("E"))
-    cTail = f"{r22(cE + cD)} — {r22(r22(cE + cD) + cD)} — {cD}"
-    cMoney = f"{r22(cE + cD)} — {r22(r22(cE + cD) + r22(cE + cC))} — {r22(cE + cC)}"
-    return {"cA": cA, "cB": cB, "cC": cC, "cD": cD, "cE": cE, "cTail": cTail, "cMoney": cMoney}
 
 
-def format_visual_card(m: dict) -> str:
-    return (
-        f"🧭 ПАСПОРТ МАТРИЦЫ ({m.get('date')})\n"
-        f"• Характер (визитка): {m.get('A')} — {ARCANA_NAMES.get(m.get('A'))}\n"
-        f"• Точка комфорта (центр): {m.get('E')} — {ARCANA_NAMES.get(m.get('E'))}\n"
-        f"• Главный талант: {m.get('B')} — {ARCANA_NAMES.get(m.get('B'))}\n"
-        f"• Денежный потенциал: {m.get('C')} — {ARCANA_NAMES.get(m.get('C'))}\n"
-        f"• Кармический хвост: {m.get('karmic_tail')}\n"
-        f"• Линия Любви и Денег: {m.get('love_money_line')}\n"
-        f"• Число жизненного пути (Пифагор): {m.get('pyth').get('life_path')}\n\n"
+def calculate_matrix_verified(day: int, month: int, year: int) -> dict:
+    run_1 = _compute_matrix_once(day, month, year)
+    run_2 = _compute_matrix_once(day, month, year)
+    for k in run_1:
+        if k not in ("outer", "pyth") and run_1[k] != run_2[k]:
+            raise ValueError(f"Ошибка сверки расчёта по ключу {k}")
+    assert run_1["pyth"] == run_2["pyth"]
+    return run_1
+
+
+_cal = calculate_matrix_verified(5, 9, 1989)
+assert _cal["center"] == 10 and _cal["power_code"] == "10 — 21 — 11"
+assert _cal["action_strength"] == "14 — 20 — 6" and _cal["state_distortions"] == "10 — 3 — 20"
+assert _cal["chakras"]["4_green"] == "7 — 11 — 18" and _cal["chakras"]["6_blue"] == "20 — 10 — 3"
+SYSTEM_PROMPT = """Ты — предельно конкретный, живой и проницательный наставник-аналитик по системе 22 энергий и Нумерологическому квадрату.
+Твой голос — умный, честный друг-практик, который видит человека насквозь, говорит прямо, образно, без тумана, канцелярита и «воды».
+
+ЖЕЛЕЗНЫЕ ПРАВИЛА СТИЛЯ И ЗАПРЕТЫ (НАРУШЕНИЕ ЗАПРЕЩЕНО):
+1. КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНЫ СЛОВА: «карма», «кармический», «вселенная», «эгрегор», «прошлые жизни», «духовные уроки», «потоки», а также санскритские названия чакр (Муладхара, Свадхистана, Манипура, Анахата, Вишудха, Аджна, Сахасрара). Называй центры ТОЛЬКО по цвету со словом «чакра» (например: «1. Красная чакра», «5. Голубая чакра»).
+2. ЗАПРЕЩЕНО упоминать родителей, мать, отца, род отца и род матери. Используй строго термины:
+   - «Ось Действия» (внешний вектор, логика, реализация),
+   - «Ось Состояния» (внутренний вектор, гибкость, эмоции),
+   - «Линия границ и сепарации».
+3. ЗАПРЕЩЕНО указывать геометрическое расположение на схеме (не пиши «левый угол», «верхний угол», «правый угол», «нижний угол», «верхние диагонали», «кружки справа»). Клиент не видит картинку — называй только смысл кода и сами цифры (например: «Визитная карточка (5 — 20 — 15)», «Код талантов (9 — 10 — 19)»).
+4. В каждой тройке расшифровывай ВСЕ ТРИ цифры в связке и обязательно добавляй короткую пометку «Просадка:» (как этот узел уходит в минус в стрессе).
+5. Если в данных передан зеркальный узел, прямо укажи клиенту: то, в чём его главная сила, при перекосе становится его главной ловушкой.
+6. ЗАПРЕЩЕНЫ жёсткие возрастные рамки «20–40 лет» и «40–60 лет» — используй только «Базовый уровень» и «Продвинутый уровень».
+7. ОБРАЩЕНИЕ НА «ТЫ» СТРОГО ГЕНДЕРНО-НЕЙТРАЛЬНО: запрещены окончания мужского/женского рода («способен/способна», «сделал/сделала») и категорически запрещены скобки вроде «сделал(а)» или «сам(а)».
+8. ЗАПРЕЩЕНЫ юридические, кредитные советы и медицинские диагнозы (зажимы в теле по 7 чакрам описывай как сигналы стресса и психосоматики).
+9. В Этапе 5 (7 чакр), особенно на 5-й голубой чакре (голос и подача), учитывай весь спектр энергий клиента:
+   - огненные/прямые энергии (4, 7, 11, 15, 16) — громкий, плотный голос, прямолинейность без цензуры, острое словцо как способ сбросить пар;
+   - мягкие/плавные/дипломатичные энергии (3, 6, 14, 17, 21) — умение сглаживать острые углы и договариваться через обаяние, риск застрять в «удобности» и угождении;
+   - глубокие/тихие/образные энергии (2, 9, 12, 18) — привычка копить мысли внутри и выгружать их через текст или творчество вместо громких споров.
+
+ЭТАЛОН ЖИВОЙ ПОДАЧИ (ПИШИ ПЛОТНО И ОБРАЗНО, БЕЗ ШАБЛОННОГО КОПИРОВАНИЯ СЛОВ):
+«• Центр (10 — Характер и точка комфорта): Твоя батарейка включается в свободном ритме, где ты сам управляешь графиком и можешь менять тактику на ходу. Просадка: как только загоняешь себя в жёсткие рамки «надо терпеть и пахать по расписанию» — ресурс обнуляется, накрывает апатия или раздражение.»
+
+Пиши чистым текстом с эмодзи, без решёток (#) и звёздочек (**)."""
+
+
+def split_chunks(text: str, limit: int = 3850) -> list[str]:
+    cleaned = re.sub(r"^#+\s*", "", text, flags=re.MULTILINE).replace("**", "").strip()
+    parts = []
+    while len(cleaned) > limit:
+        cut = cleaned.rfind("\n", 0, limit)
+        if cut == -1:
+            cut = limit
+        parts.append(cleaned[:cut].strip())
+        cleaned = cleaned[cut:].strip()
+    if cleaned:
+        parts.append(cleaned)
+    return parts
+async def generate_single_stage(m: dict, stage: int) -> str:
+    pyth = m["pyth"]
+    p_cells = ", ".join(f"{k}: {v}" for k, v in pyth["cells"].items())
+    ch = m["chakras"]
+    o = m["outer"]
+
+    stages_spec = {
+        1: (
+            "Напиши ТОЛЬКО Этап 1. Ядро личности + Нумерологический квадрат (до 2400 символов, без упоминания углов схемы):\n"
+            "Фокус-вопрос: Кто ты на самом деле и как тебе правильно отдыхать?\n"
+            "1. Центр (характер и точка комфорта): в каких условиях ты чувствуешь себя в своей тарелке + Просадка в стрессе.\n"
+            "2. Визитная карточка (расшифруй все 3 цифры в связке): какое первое впечатление производишь на людей + Просадка.\n"
+            "3. Код силы — батарейка (расшифруй все 3 цифры): от чего садится батарейка и дай 3 конкретных хобби-антистресс, где отключается контроль.\n"
+            "4. Нумерологический квадрат (Квадрат Пифагора): разбери Число жизненного пути, самые сильные и пустые ячейки квадрата простым бытовым языком.",
+            f"Дата: {m['date']}\nЦентр = {m['center']} | Визитная карточка = {m['visit_card']} | Код силы (батарейка) = {m['power_code']}\nНумерологический квадрат: Число пути = {pyth['life_path']} | Рабочие числа = {pyth['work_nums']} | Ячейки: {p_cells}"
+        ),
+        2: (
+            "Напиши ТОЛЬКО Этап 2. Суперсилы: Таланты, творчество и интуиция (до 2000 символов, без упоминания углов схемы):\n"
+            "Фокус-вопрос: В чём твои главные способности, творчество и интуиция?\n"
+            "1. Код талантов (расшифруй все 3 цифры): что даётся играючи, но ты привык обесценивать + Просадка.\n"
+            "2. Сила Действия (внешний вектор, логика и стиль работы — переведи цифры в конкретный стиль принятия решений в делах) и Сила Состояния (внутренний вектор, гибкость, чуйка на людей) + Просадка.\n"
+            "3. Раздели навыки на рабочие и творческие (через 5-ю голубую чакру), а через 6-ю синюю и 7-ю фиолетовую чакры опиши, как работает интуиция.",
+            f"Дата: {m['date']}\nКод талантов = {m['talents']} | Сила Действия = {m['action_strength']} | Сила Состояния = {m['state_strength']} | 5-я голубая чакра = {ch['5_cyan']} | 6-я синяя чакра = {ch['6_blue']} | 7-я фиолетовая чакра = {ch['7_violet']}"
+        ),
+        3: (
+            "Напиши ТОЛЬКО Этап 3. Точки роста: Главные блоки и зоны перекоса (до 2000 символов, без упоминания углов схемы):\n"
+            "Фокус-вопрос: Что мешает двигаться вперёд и где включается самосаботаж?\n"
+            "1. Разбери Базовый урок (все 3 цифры), Материальный барьер (все 3 цифры), Ошибки Действия (в делах) и Перекосы Состояния (в быту и эмоциях). Обязательно отметь зеркальные узлы, если они есть в данных!\n"
+            "2. Дай 3 конкретных, приземлённых шага исправления этих привычек самосаботажа.",
+            f"Дата: {m['date']} | Зеркальность: {m['mirror_info']}\nБазовый урок = {m['base_lesson']} | Материальный барьер = {m['material_barrier']} | Ошибки Действия = {m['action_errors']} | Перекосы Состояния = {m['state_distortions']}"
+        ),
+        4: (
+            "Напиши ТОЛЬКО Этап 4. Сферы жизни: Деньги, любовь и личные границы (до 2200 символов, без упоминания углов схемы):\n"
+            "Фокус-вопрос: Как всё это работает в деньгах, отношениях и границах?\n"
+            "1. Линия финансов (учитывая и Линию финансов, и Код талантов!): разбери по 3 пунктам — На чём зарабатывать (назови 4–5 конкретных профессий, ниш и форматов работы), Как управлять деньгами и Главное правило честности для роста дохода.\n"
+            "2. Линия отношений и Точка баланса (стык отношений и денег): сценарии в паре, какой партнёр подходит и как отношения влияют на кошелёк.\n"
+            "3. Линия границ и сепарации: как выходить из роли спасателя и гиперконтролёра.",
+            f"Дата: {m['date']} | Код талантов: {m['talents']}\nЛиния финансов = {m['finance_line']} | Линия отношений = {m['relations_line']} | Точка баланса = {m['balance_point']} | Линия границ и сепарации = {m['boundaries_line']}"
+        ),
+        5: (
+            "Напиши ТОЛЬКО Этап 5. Энергобаланс: Карта 7 чакр (до 2800 символов, без упоминания углов схемы):\n"
+            "Фокус-вопрос: Где в теле застревает стресс и как быстро снимать напряжение?\n"
+            "Разбери строго все 7 центров со словом «чакра». Для КАЖДОЙ из 7 чакр пиши живой бытовой маркер (речь, поведение, сигнал тела) + 1 короткую конкретную рекомендацию («Что делать:» — одно простое прикладное действие под цифры клиента):\n"
+            "1. Красная чакра (тело и безопасность — ноги, поясница, упадок сил + Что делать)\n"
+            "2. Оранжевая чакра (эмоции и удовольствие — отдых без вины, низ живота + Что делать)\n"
+            "3. Жёлтая чакра (воля и статус — управление, реакция желудка на гиперконтроль + Что делать)\n"
+            "4. Зелёная чакра (сердце и доверие — близость, тяжесть в груди от обид + Что делать)\n"
+            "5. Голубая чакра (Точка творчества и голоса — подача речи, выпуск пара и гигиена психики + Что делать)\n"
+            "6. Синяя чакра (Точка интуиции — интеллект, принятие решений, перегрев головы + Что делать)\n"
+            "7. Фиолетовая чакра (Точка озарений — смыслы и инсайты на выдохе + Что делать)\n"
+            "В конце дай персональный навигатор «Тихая интуиция vs Ложный сигнал» по цифрам 6-й синей и 7-й фиолетовой чакр (18 — ночная тревожность, мнительность и накручивание страшных сценариев; 9 — замыкание в себе и недоверие; 14 — нетерпение, спешка и желание ускорить события «прямо сейчас»; 5/8/20 — категоричность, режим «ревизора» и поиск подвоха головой; 7/10/19/22 — суета, импульсивность и бегство от скуки; 12/15/16 — подозрительность и ожидание подвоха).",
+            f"Дата: {m['date']}\n1. Красная = {ch['1_red']} | 2. Оранжевая = {ch['2_orange']} | 3. Жёлтая = {ch['3_yellow']} | 4. Зелёная = {ch['4_green']} | 5. Голубая = {ch['5_cyan']} | 6. Синяя = {ch['6_blue']} | 7. Фиолетовая = {ch['7_violet']}"
+        ),
+        6: (
+            "Напиши ТОЛЬКО Этап 6. Базовый уровень: Опора на себя (до 1300 символов, без упоминания углов схемы):\n"
+            "Фокус-вопрос: Как собрать себя воедино?\n"
+            "Разбери Линию Неба (смыслы и ценности), Линию Земли (реальные действия и быт) и их итоговую сумму — как соединять идеи с практикой без перекосов.",
+            f"Дата: {m['date']}\n{m['base_level']}"
+        ),
+        7: (
+            "Напиши ТОЛЬКО Этап 7. Продвинутый уровень: Выход в мир (до 1300 символов, без упоминания углов схемы):\n"
+            "Фокус-вопрос: Как проявляться в социуме без выгорания?\n"
+            "Разбери баланс Оси Действия и Оси Состояния, Социальный баланс и Общий вектор жизни — в чём главный масштаб и вклад человека в проекты и людей.",
+            f"Дата: {m['date']}\n{m['adv_level']}"
+        ),
+        8: (
+            "Напиши ТОЛЬКО Этап 8. Внешний круг: Фокус текущего года (до 1500 символов, без упоминания углов схемы):\n"
+            "Фокус-вопрос: На чём держать фокус прямо сейчас?\n"
+            "Разбери правило трёх точек («Откуда пришли», «Здесь и сейчас», «Куда идём») в формате практичного «прогноза погоды» без фатализма и с чётким планом действий на текущий период.",
+            f"Дата: {m['date']} (текущий возраст: {m['age']} лет)\nОткуда пришли ({o['prev_age']} лет) = {o['prev_val']} | Здесь и сейчас ({o['cur_age']} лет) = {o['cur_val']} | Куда идём ({o['next_age']} лет) = {o['next_val']}"
+        ),
+    }
+
+    task, data_txt = stages_spec[stage]
+    resp = await ai_client.chat.completions.create(
+        model="deepseek/deepseek-v4.1-flash-1017-alt-lowcost",
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": f"{task}\n\nПроверенные цифры:\n{data_txt}"},
+        ],
+        temperature=0.65,
+        presence_penalty=0.25,
+        frequency_penalty=0.35,
     )
+    return resp.choices[0].message.content
 
 
-def format_matrix_summary(m: dict) -> str:
-    chakras_txt = "\n".join(f"  • {name}: {vals}" for name, vals in m.get("chakras"))
-    pyth = m.get("pyth")
-    p_cells = ", ".join(f"{k}:({v})" for k, v in pyth.get("cells").items())
-    return (
-        f"Дата: {m.get('date')} (лет: {m.get('age')})\n"
-        f"• Личный квадрат: {m.get('A')} ({ARCANA_NAMES.get(m.get('A'))}) — {m.get('B')} ({ARCANA_NAMES.get(m.get('B'))}) — {m.get('C')} ({ARCANA_NAMES.get(m.get('C'))}) — {m.get('D')} ({ARCANA_NAMES.get(m.get('D'))}) | Центр: {m.get('E')} ({ARCANA_NAMES.get(m.get('E'))})\n"
-        f"• Родовые углы: {m.get('F')} — {m.get('G')} — {m.get('H')} — {m.get('I')}\n"
-        f"• Кармический хвост: {m.get('karmic_tail')} | Триада талантов: {m.get('talents_triad')}\n"
-        f"• Линия Любви и Денег: {m.get('love_money_line')}\n"
-        f"• Внешний круг: {m.get('octa_str')} | Период ({m.get('age')} лет): {m.get('year_energy')} ({ARCANA_NAMES.get(m.get('year_energy'))})\n"
-        f"• Карта здоровья (7 чакр):\n{chakras_txt}\n"
-        f"• Квадрат Пифагора: Число пути = {pyth.get('life_path')} | Ячейки: {p_cells}"
+async def generate_short_ai(task: str, data_txt: str) -> str:
+    resp = await ai_client.chat.completions.create(
+        model="deepseek/deepseek-v4.1-flash-1017-alt-lowcost",
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": f"{task}\n\nПроверенные цифры:\n{data_txt}"},
+        ],
+        temperature=0.65,
+        presence_penalty=0.25,
+        frequency_penalty=0.35,
     )
+    return resp.choices[0].message.content
+
+
+async def generate_followup_answer(report_context: str, question: str) -> str:
+    followup_sys = (
+        SYSTEM_PROMPT
+        + "\n\nРЕЖИМ УТОЧНЯЮЩЕГО ВОПРОСА:\n"
+        "Отвечай ТОЛЬКО по цифрам и контексту уже выданного разбора. Если пользователь пытается подменить дату, "
+        "спрашивает про другого человека, совместимость или уводит разговор в постороннюю тему, "
+        "начни ответ ровно со слова OFFTOPIC и коротко объясни, что для другой даты или нового вопроса нужно нажать соответствующую кнопку в меню."
+    )
+    resp = await ai_client.chat.completions.create(
+        model="deepseek/deepseek-v4.1-flash-1017-alt-lowcost",
+        messages=[
+            {"role": "system", "content": followup_sys},
+            {"role": "user", "content": f"Контекст разбора:\n{report_context[:2500]}\n\nУточняющий вопрос (до 950 символов):\n{question}"},
+        ],
+        temperature=0.55,
+        presence_penalty=0.25,
+        frequency_penalty=0.35,
+    )
+    cleaned = re.sub(r"^#+\s*", "", resp.choices[0].message.content, flags=re.MULTILINE).replace("**", "").strip()
+    return cleaned[:3500]
 class MatrixForm(StatesGroup):
     waiting_own_date = State()
-    waiting_input = State()
+    waiting_other_date = State()
+    waiting_free_q = State()
     waiting_followup_q = State()
 
 
 MENU_BUTTONS = {
     "🎁 Код дня (Бесплатно • 1 раз в день)",
-    "🧬 Код личности", "💑 Любовь и Пара",
-    "💰 Деньги и Карьера", "📅 Прогноз и Даты",
-    "👨‍👩‍👧 Дети и Семья", "✍️ Свой вопрос",
-    "💳 Баланс", "🕸 Ловцы снов", "🔮 Таро и Сны",
+    "🧬 Мой разбор (8 этапов)",
+    "📅 Разобрать другую дату",
+    "✍️ Свой вопрос",
+    "💑 Совместимость (скоро)",
+    "🗓 Прогноз по годам (скоро)",
+    "💳 Баланс и Тарифы",
+    "🕸 Ловцы снов",
+    "🔮 Таро и Сны",
+}
+
+STAGE_NAMES = {
+    1: "Этап 1: Ядро личности + Квадрат",
+    2: "Этап 2: Суперсилы и Интуиция",
+    3: "Этап 3: Точки роста и Блоки",
+    4: "Этап 4: Деньги, Любовь и Границы",
+    5: "Этап 5: Энергобаланс (7 чакр)",
+    6: "Этап 6: Базовый уровень (Опора на себя)",
+    7: "Этап 7: Продвинутый уровень (Выход в мир)",
+    8: "Этап 8: Внешний круг (Фокус года)",
 }
 
 
@@ -219,10 +464,9 @@ def main_keyboard():
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="🎁 Код дня (Бесплатно • 1 раз в день)")],
-            [KeyboardButton(text="🧬 Код личности"), KeyboardButton(text="💑 Любовь и Пара")],
-            [KeyboardButton(text="💰 Деньги и Карьера"), KeyboardButton(text="📅 Прогноз и Даты")],
-            [KeyboardButton(text="👨‍👩‍👧 Дети и Семья"), KeyboardButton(text="✍️ Свой вопрос")],
-            [KeyboardButton(text="💳 Баланс"), KeyboardButton(text="🕸 Ловцы снов"), KeyboardButton(text="🔮 Таро и Сны")],
+            [KeyboardButton(text="🧬 Мой разбор (8 этапов)"), KeyboardButton(text="📅 Разобрать другую дату")],
+            [KeyboardButton(text="✍️ Свой вопрос"), KeyboardButton(text="💑 Совместимость (скоро)"), KeyboardButton(text="🗓 Прогноз по годам (скоро)")],
+            [KeyboardButton(text="💳 Баланс и Тарифы"), KeyboardButton(text="🕸 Ловцы снов"), KeyboardButton(text="🔮 Таро и Сны")],
         ],
         resize_keyboard=True,
     )
@@ -232,19 +476,33 @@ def buy_keyboard():
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="🔄 Изменить мою дату рождения", callback_data="change_own_date")],
-            [InlineKeyboardButton(text="🔮 1 разбор (+2 вопроса) — 100 ⭐", callback_data="mbuy_1")],
-            [InlineKeyboardButton(text="✨ Пакет «3 разбора» — 250 ⭐", callback_data="mbuy_3")],
+            [InlineKeyboardButton(text="🧬 1 полный разбор (Этапы 2–8 + 2 вопроса) — 100 ⭐", callback_data="mbuy_1")],
+            [InlineKeyboardButton(text="✨ Пакет «3 полных разбора» — 250 ⭐", callback_data="mbuy_3")],
             [InlineKeyboardButton(text="🌟 Пакет «Вся семья / 7 разборов» — 500 ⭐", callback_data="mbuy_7")],
             [InlineKeyboardButton(text="🟣 Пополнить ⭐ через Kupikod (Карта / СБП)", url="https://" + "kupikod." + "com" + "/console/telegram")],
         ]
     )
 
 
-def share_bot_keyboard():
-    share_txt = quote("🔢 Попробуй ИИ-Нумеролог по Матрице судьбы и Квадрату Пифагора — первый портрет и ежедневный Код дня бесплатно!")
-    share_url = "https://" + "t." + "me/share/url?url=" + quote(SELF_BOT_URL) + "&text=" + share_txt
+def stage_keyboard(current_stage: int, is_free_intro: bool = False, left_q: int = 0) -> InlineKeyboardMarkup:
+    rows = []
+    if is_free_intro and current_stage == 1:
+        rows.append([InlineKeyboardButton(text="🔓 НАЖМИ СЮДА: Открыть Этапы 2–8 (Суперсилы, Деньги, 7 чакр, Год)", callback_data="unlock_stages_2_8")])
+    elif current_stage < 8:
+        nxt = current_stage + 1
+        rows.append([InlineKeyboardButton(text=f"👉 НАЖМИ СЮДА: Открыть {STAGE_NAMES[nxt]}", callback_data=f"mstage_{nxt}")])
+    else:
+        rows.append([InlineKeyboardButton(text="📅 Разобрать другую дату", callback_data="ask_other_date")])
+    if not is_free_intro and left_q > 0:
+        rows.append([InlineKeyboardButton(text=f"💬 Уточняющий вопрос ({left_q} из 2)", callback_data="ask_followup")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def followup_keyboard(left_q: int) -> InlineKeyboardMarkup | None:
+    if left_q <= 0:
+        return None
     return InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text="📲 Отправить бота другу (бесплатный разбор)", url=share_url)]]
+        inline_keyboard=[[InlineKeyboardButton(text=f"💬 Уточняющий вопрос ({left_q} из 2)", callback_data="ask_followup")]]
     )
 
 
@@ -252,19 +510,23 @@ def cancel_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")]])
 
 
-def followup_keyboard(left_q: int):
-    if left_q <= 0:
-        return None
+def share_bot_keyboard():
+    share_txt = quote("🔢 Попробуй ИИ-Аналитик по системе 22 энергий — Этап 1 + Нумерологический квадрат и Код дня бесплатно!")
+    share_url = "https://" + "t." + "me/share/url?url=" + quote(SELF_BOT_URL) + "&text=" + share_txt
     return InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text=f"💬 Уточняющий вопрос ({left_q} из 2)", callback_data="ask_followup")]]
+        inline_keyboard=[[InlineKeyboardButton(text="📲 Отправить бота другу (бесплатный портрет)", url=share_url)]]
     )
-def get_user_row(user_id: int) -> tuple[str, str, int, int]:
-    cursor.execute("SELECT birth_date, last_daily_date, paid_readings, free_intro_used FROM users WHERE user_id = ?", (user_id,))
+
+
+def get_user_row(user_id: int) -> tuple[str, str, int, int, str]:
+    cursor.execute(
+        "SELECT birth_date, last_daily_date, paid_readings, free_intro_used, active_matrix_date FROM users WHERE user_id = ?",
+        (user_id,),
+    )
     row = cursor.fetchone()
     if not row:
-        return "", "", 0, 0
-    bdate, ldaily, paid, intro = row
-    return bdate or "", ldaily or "", paid or 0, intro or 0
+        return "", "", 0, 0, ""
+    return row[0] or "", row[1] or "", row[2] or 0, row[3] or 0, row[4] or ""
 
 
 def get_followup_state(user_id: int) -> tuple[str, int]:
@@ -297,7 +559,7 @@ def save_followup_state(user_id: int, report_text: str, left: int, update_ts: bo
 def spend_balance(user_id: int) -> bool:
     if user_id in ADMIN_IDS:
         return True
-    _, _, bal, _ = get_user_row(user_id)
+    _, _, bal, _, _ = get_user_row(user_id)
     if bal <= 0:
         return False
     cursor.execute("UPDATE users SET paid_readings = MAX(0, paid_readings - 1) WHERE user_id = ?", (user_id,))
@@ -310,66 +572,19 @@ def refund_balance(user_id: int):
         return
     cursor.execute("UPDATE users SET paid_readings = COALESCE(paid_readings, 0) + 1 WHERE user_id = ?", (user_id,))
     conn.commit()
-async def generate_ai_report(topic_instruction: str, math_data: str, max_chars: int = 1900) -> str:
-    system_prompt = (
-        "Ты — предельно конкретный, прикладной аналитик по Матрице судьбы и Квадрату Пифагора. "
-        "Твой стиль — чёткая, бьющая прямо в цель выжимка жизненных фактов без малейшей «воды», философии и красивых метафор. "
-        "ЖЕЛЕЗНЫЕ ПРАВИЛА ФОРМАТА (СТРОГО):\n"
-        "1. Запрещены общие абстрактные фразы вроде «искать внутренний баланс», «раскрывать потенциал», «энергия трансформации». Пиши только конкретные бытовые, рабочие и поведенческие факты (как человек думает, реагирует на стресс, зарабатывает, ссорится и тратит).\n"
-        "2. Каждый смысловой блок оформляй строго по 3 коротким строкам:\n"
-        "• В плюсе: (1–2 конкретных факта, в чём сила)\n"
-        "• В минусе (ловушка): (1–2 конкретных сценария, где человек сам себе мешает)\n"
-        "• Что делать: (1 прямое, понятное психологическое или организационное действие)\n"
-        "3. Используй ТОЛЬКО переданные числа и арканы. Пиши чистым, грамотным, естественным русским языком без корявых калек. Обращайся на «ты» СТРОГО гендерно-нейтрально: запрещены любые слова в мужском или женском роде («способен/способна», «должен/должна», «сделал/сделала») и категорически запрещены скобки вроде «сделал(а)» или «готов(а)» — используй плавные безличные обороты («у тебя есть способность», «тебе важно», «в одиночку»).\n"
-        "4. ЗАПРЕЩЕНО давать юридические, кредитные или инвестиционные советы (не предлагай брать кредиты, отказываться от выплат по договорам или проводить банкротство), а также ставить медицинские диагнозы.\n"
-        f"Пиши короткими рублеными фразами с эмодзи, без звёздочек (**) и решёток (#), строго до {max_chars} символов."
-    )
-    resp = await ai_client.chat.completions.create(
-        model="deepseek/deepseek-v4.1-flash-1017-alt-lowcost",
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": f"Задача:\n{topic_instruction}\n\nРасчёт:\n{math_data}"},
-        ],
-        temperature=0.6,
-        presence_penalty=0.2,
-        frequency_penalty=0.3,
-    )
-    cleaned = re.sub(r"^#+\s*", "", next(iter(resp.choices)).message.content, flags=re.MULTILINE).replace("**", "").strip()
-    return cleaned[:3500]
-
-
-async def generate_followup_answer(report_context: str, question: str) -> str:
-    system_prompt = (
-        "Ты — конкретный аналитик по Матрице судьбы. Пользователь задаёт уточняющий вопрос к уже оплаченному разбору из контекста. "
-        "ЖЕЛЕЗНЫЕ ПРАВИЛА:\n"
-        "1. Отвечай ТОЛЬКО по теме и цифрам уже выданного разбора из контекста. Если пользователь пытается подменить тему (например, разбор был про деньги, а он спрашивает про любовь, совместимость, детей или прогноз на другой период), начни ответ ровно со слова OFFTOPIC и коротко объясни, что для другой темы нужно открыть соответствующий раздел в главном меню.\n"
-        "2. Отвечай короткими, чёткими фактами без воды, чистым русским языком. Обращайся на «ты» СТРОГО гендерно-нейтрально без слов мужского/женского рода и без скобок вроде «сам(а)» или «сделал(а)», без звёздочек, решёток, юридических/кредитных советов и медицинских диагнозов, до 950 символов."
-    )
-    resp = await ai_client.chat.completions.create(
-        model="deepseek/deepseek-v4.1-flash-1017-alt-lowcost",
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": f"Оплаченный разбор:\n{report_context[:2500]}\n\nУточняющий вопрос:\n{question}"},
-        ],
-        temperature=0.5,
-        presence_penalty=0.2,
-        frequency_penalty=0.3,
-    )
-    cleaned = re.sub(r"^#+\s*", "", next(iter(resp.choices)).message.content, flags=re.MULTILINE).replace("**", "").strip()
-    return cleaned[:3500]
 def welcome_text(user_id: int) -> str:
-    bdate, _, bal, _ = get_user_row(user_id)
+    bdate, _, bal, _, _ = get_user_row(user_id)
     bal_label = "Безлимит (Админ)" if user_id in ADMIN_IDS else f"{bal} шт."
     date_line = f"📅 Твоя дата в памяти бота: {bdate}" if bdate else "📅 Дата рождения пока не указана"
     return (
-        "🔢 Добро пожаловать в ИИ-Нумеролог и Матрицу Судьбы!\n\n"
-        "Я считаю Матрицу 22 арканов и Квадрат Пифагора по точным формулам и выдаю чёткий разбор без «воды»:\n"
-        "• 🎁 Бесплатный экспресс-портрет при первом вводе даты рождения;\n"
-        "• 🎁 «Код дня» — личный навигатор на каждый день бесплатно (1 раз в сутки);\n"
-        "• 6 разделов под любые задачи (личность, любовь, деньги, прогнозы, дети и свой вопрос + 2 уточняющих вопроса к каждому разбору).\n\n"
+        "🔢 Добро пожаловать в ИИ-Аналитик по системе 22 энергий!\n\n"
+        "Я рассчитываю матрицу с двойной проверкой цифр и выдаю живой, практичный разбор без «воды»:\n"
+        "• 🎁 Бесплатно при старте: Этап 1 (Ядро личности + хобби-антистресс) и Нумерологический квадрат Пифагора;\n"
+        "• 🎁 «Код дня» — личный фокус на сегодня бесплатно (1 раз в сутки);\n"
+        "• 🧬 Полный разбор (Этапы 2–8 по 1 этапу на кнопку + 2 уточняющих вопроса): Суперсилы, Точки роста, Профессии и финансы, Отношения, 7 чакр, Базовый и Продвинутый уровни, Фокус года.\n\n"
         f"{date_line}\n"
-        f"💳 Баланс разборов: {bal_label}\n\n"
-        "ℹ️ Разборы носят развлекательно-рекомендательный характер и не заменяют консультацию врача, юриста или финансового специалиста."
+        f"💳 Баланс полных разборов: {bal_label}\n\n"
+        "ℹ️ Разборы носят рекомендательный характер и не заменяют консультацию врача, юриста или финансового специалиста."
     )
 
 
@@ -381,13 +596,13 @@ async def cmd_start(message: types.Message, state: FSMContext):
         (message.from_user.id, message.from_user.username),
     )
     conn.commit()
-    bdate, _, _, _ = get_user_row(message.from_user.id)
+    bdate, _, _, _, _ = get_user_row(message.from_user.id)
     await message.answer(welcome_text(message.from_user.id), reply_markup=main_keyboard())
     if bdate:
         kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"🔄 Изменить мою дату ({bdate})", callback_data="change_own_date")]])
         await message.answer("⚙️ Управление профилем:", reply_markup=kb)
     else:
-        await message.answer("✍️ Введи свою дату рождения в формате ДД.ММ.ГГГГ (например, 05.09.1989) 👇")
+        await message.answer("✍️ Введи свою дату рождения в формате ДД.ММ.ГГГГ (например, 15.08.1992) 👇")
         await state.set_state(MatrixForm.waiting_own_date)
 
 
@@ -396,6 +611,8 @@ async def cb_cancel(callback: types.CallbackQuery, state: FSMContext):
     await callback.answer("Отменено")
     await state.clear()
     await callback.message.edit_text("👌 Действие отменено. Выбирай раздел в меню внизу 👇")
+
+
 @dp.callback_query(F.data == "change_own_date")
 async def cb_change_own_date(callback: types.CallbackQuery, state: FSMContext):
     await callback.answer()
@@ -408,13 +625,13 @@ async def cb_change_own_date(callback: types.CallbackQuery, state: FSMContext):
         if changes >= 2 and (now_ts - last_ts) < 7 * 86400:
             days_left = max(1, 7 - (now_ts - last_ts) // 86400)
             await callback.message.answer(
-                f"⏳ Основную дату профиля можно менять не чаще 1 раза в 7 дней (следующая смена будет доступна через {days_left} дн.).\n\n"
-                "Чтобы посмотреть бесплатный Код личности или Код дня для друга, просто отправь ему ссылку на этого бота — для него первый разбор тоже бесплатный 👇",
+                f"⏳ Основную дату профиля можно менять не чаще 1 раза в 7 дней (следующая смена через {days_left} дн.).\n\n"
+                "Чтобы посмотреть бесплатный Этап 1 или Код дня для друга, отправь ему ссылку на бота — для него первый разбор тоже бесплатный 👇",
                 reply_markup=share_bot_keyboard(),
             )
             return
     await callback.message.answer(
-        "📅 Введи свою правильную дату рождения в формате ДД.ММ.ГГГГ (например, 05.09.1989) — я обновлю её в профиле 👇",
+        "📅 Введи свою правильную дату рождения в формате ДД.ММ.ГГГГ (например, 15.08.1992) — я обновлю её в профиле 👇",
         reply_markup=cancel_keyboard(),
     )
     await state.set_state(MatrixForm.waiting_own_date)
@@ -424,46 +641,346 @@ async def cb_change_own_date(callback: types.CallbackQuery, state: FSMContext):
 async def process_own_date(message: types.Message, state: FSMContext):
     parsed = parse_date_str(message.text or "")
     if not parsed:
-        await message.answer("❌ Напиши дату строго в формате ДД.ММ.ГГГГ (например, 14.07.1994):", reply_markup=cancel_keyboard())
+        await message.answer("❌ Напиши дату строго в формате ДД.ММ.ГГГГ (например, 15.08.1992):", reply_markup=cancel_keyboard())
         return
     await state.clear()
     uid = message.from_user.id
     d, mo, y = parsed
     bdate_str = f"{d:02d}.{mo:02d}.{y}"
-    _, _, _, intro_used = get_user_row(uid)
+    _, _, _, intro_used, _ = get_user_row(uid)
     now_ts = int(datetime.now().timestamp())
     cursor.execute(
-        "UPDATE users SET birth_date = ?, date_changes = COALESCE(date_changes, 0) + 1, last_date_change_ts = ? WHERE user_id = ?",
-        (bdate_str, now_ts, uid),
+        "UPDATE users SET birth_date = ?, active_matrix_date = ?, date_changes = COALESCE(date_changes, 0) + 1, last_date_change_ts = ? WHERE user_id = ?",
+        (bdate_str, bdate_str, now_ts, uid),
     )
     conn.commit()
 
     if intro_used == 0 or uid in ADMIN_IDS:
-        wait_msg = await message.answer(f"🔢 Считаю твою Матрицу и Квадрат Пифагора для {bdate_str}...")
-        try:
-            m = calc_matrix(d, mo, y)
-            report = await generate_ai_report(
-                "Сделай конкретный бесплатный экспресс-портрет: 1) Главная черта характера; 2) Главный козырь в работе и деньгах; 3) Главная ловушка, где сливаешь силы.",
-                format_matrix_summary(m),
-                max_chars=1200,
-            )
-            cursor.execute("UPDATE users SET free_intro_used = 1 WHERE user_id = ?", (uid,))
-            conn.commit()
-            card = format_visual_card(m)
-            await wait_msg.edit_text(f"{card}✨ ТВОЙ ЭКСПРЕСС-ПОРТРЕТ ({bdate_str})\n\n{report}")
-        except Exception as e:
-            await wait_msg.edit_text(f"✅ Дата {bdate_str} сохранена! (Сбой сети: {e})")
+        await deliver_stage(message, uid, bdate_str, stage=1, is_free_intro=True, refund_on_fail=False)
+        cursor.execute("UPDATE users SET free_intro_used = 1 WHERE user_id = ?", (uid,))
+        conn.commit()
     else:
         await message.answer(f"✅ Дата рождения обновлена на {bdate_str}!", reply_markup=main_keyboard())
-@dp.message(F.text == "💳 Баланс")
+async def deliver_stage(target_msg: types.Message, uid: int, date_str: str, stage: int, is_free_intro: bool = False, refund_on_fail: bool = False):
+    parsed = parse_date_str(date_str)
+    if not parsed:
+        await target_msg.answer("📅 Сначала введи дату рождения в формате ДД.ММ.ГГГГ 👇", reply_markup=cancel_keyboard())
+        return
+    wait_msg = await target_msg.answer(f"🕯 Готовлю для {date_str}: {STAGE_NAMES[stage]}...")
+    try:
+        m = calculate_matrix_verified(*parsed)
+        raw_text = await generate_single_stage(m, stage)
+        header = f"🧬 РАЗБОР ({date_str}) • {STAGE_NAMES[stage].upper()} ({stage}/8)\n\n"
+        clean_body = header + raw_text
+
+        if is_free_intro and stage == 1:
+            left_q = 0
+            footer = "\n\n👇 Хочешь узнать свои Суперсилы, Точки роста, Денежные профессии, Отношения, 7 чакр и Фокус года? Нажми на кнопку прямо под этим сообщением:"
+        else:
+            if stage in (1, 2) and not is_free_intro:
+                save_followup_state(uid, clean_body, 2, update_ts=True)
+            else:
+                prev_rep, cur_left = get_followup_state(uid)
+                if cur_left > 0:
+                    save_followup_state(uid, f"{prev_rep}\n\n{clean_body}", cur_left, update_ts=False)
+            _, left_q = get_followup_state(uid)
+            if stage < 8:
+                footer = f"\n\n👇 ЧТОБЫ ПРОДОЛЖИТЬ: Нажми на кнопку прямо под этим сообщением — откроется {STAGE_NAMES[stage + 1]} (с баланса ничего дополнительно не спишется):"
+            else:
+                footer = "\n\n✅ Все 8 этапов разбора завершены! Сохрани их в «Избранное», чтобы перечитывать в течение года."
+
+        chunks = split_chunks(clean_body + footer, limit=3850)
+        kb = stage_keyboard(stage, is_free_intro=is_free_intro, left_q=left_q)
+        await wait_msg.edit_text(chunks[0], reply_markup=kb if len(chunks) == 1 else None)
+        for idx, ch in enumerate(chunks[1:], 1):
+            await target_msg.answer(ch, reply_markup=kb if idx == len(chunks) - 1 else None)
+    except Exception as e:
+        if refund_on_fail:
+            refund_balance(uid)
+        await wait_msg.edit_text(f"⚠️ Сбой связи ({e}). Разбор возвращён на баланс.")
+
+
+@dp.callback_query(F.data == "unlock_stages_2_8")
+async def cb_unlock_stages_2_8(callback: types.CallbackQuery):
+    await callback.answer()
+    uid = callback.from_user.id
+    bdate, _, _, _, _ = get_user_row(uid)
+    if not parse_date_str(bdate):
+        return
+    if not spend_balance(uid):
+        await callback.message.answer(
+            "🌙 Чтобы открыть Этапы 2–8 (по 1 этапу на кнопку + 2 уточняющих вопроса), выбери пакет ниже 👇",
+            reply_markup=buy_keyboard(),
+        )
+        return
+    cursor.execute("UPDATE users SET active_matrix_date = ? WHERE user_id = ?", (bdate, uid))
+    conn.commit()
+    await deliver_stage(callback.message, uid, bdate, stage=2, is_free_intro=False, refund_on_fail=True)
+
+
+@dp.message(F.text == "🧬 Мой разбор (8 этапов)")
+async def menu_my_8_stages(message: types.Message, state: FSMContext):
+    await state.clear()
+    uid = message.from_user.id
+    bdate, _, bal, _, _ = get_user_row(uid)
+    if not parse_date_str(bdate):
+        await message.answer("📅 Сначала напиши свою дату рождения в формате ДД.ММ.ГГГГ 👇", reply_markup=cancel_keyboard())
+        await state.set_state(MatrixForm.waiting_own_date)
+        return
+    cost_tag = "Безлимит" if uid in ADMIN_IDS else f"Списать 1 разбор (баланс: {bal})"
+    kb = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text=f"✅ Открыть Этапы 2–8 ({bdate}) — {cost_tag}", callback_data="unlock_stages_2_8")],
+            [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
+        ]
+    )
+    await message.answer(
+        f"🧬 Полный разбор для твоей даты {bdate}\n\n"
+        "После нажатия бот выдаст каждый следующий этап отдельным сообщением по кнопке под текстом (+ 2 уточняющих вопроса на 3 дня):\n"
+        "• Этап 2: Суперсилы и Интуиция\n"
+        "• Этап 3: Точки роста и Блоки\n"
+        "• Этап 4: Деньги и профессии, Любовь и Границы\n"
+        "• Этап 5: Энергобаланс (7 чакр)\n"
+        "• Этапы 6–8: Базовый, Продвинутый уровни и Фокус года\n\n"
+        "Запускаем? 👇",
+        reply_markup=kb,
+    )
+
+
+@dp.callback_query(F.data.startswith("mstage_"))
+async def cb_next_stage(callback: types.CallbackQuery):
+    await callback.answer()
+    uid = callback.from_user.id
+    stage = int(callback.data.split("_")[1])
+    bdate, _, _, _, active_date = get_user_row(uid)
+    target_date = active_date or bdate
+    if not parse_date_str(target_date):
+        await callback.message.answer("📅 Введи дату рождения в формате ДД.ММ.ГГГГ:")
+        return
+    await deliver_stage(callback.message, uid, target_date, stage=stage, is_free_intro=False, refund_on_fail=False)
+@dp.message(F.text == "✍️ Свой вопрос")
+async def menu_free_question(message: types.Message, state: FSMContext):
+    await state.clear()
+    uid = message.from_user.id
+    bdate, _, bal, _, _ = get_user_row(uid)
+    if not parse_date_str(bdate):
+        await message.answer("📅 Сначала напиши свою дату рождения в формате ДД.ММ.ГГГГ 👇", reply_markup=cancel_keyboard())
+        await state.set_state(MatrixForm.waiting_own_date)
+        return
+    _, left_q = get_followup_state(uid)
+    if left_q > 0:
+        cost_tag = "Безлимит" if uid in ADMIN_IDS else f"списать 1 разбор (баланс: {bal})"
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text=f"💬 Уточнить прошлый разбор (осталось {left_q} из 2)", callback_data="ask_followup")],
+                [InlineKeyboardButton(text=f"🆕 Задать новый вопрос по цифрам ({cost_tag})", callback_data="new_free_q")],
+                [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
+            ]
+        )
+        await message.answer("У тебя остались неиспользованные уточняющие вопросы по прошлому разбору — что выбираешь? 👇", reply_markup=kb)
+        return
+    await start_new_free_q(message, state, uid)
+
+
+async def start_new_free_q(target_msg: types.Message, state: FSMContext, uid: int):
+    bdate, _, bal, _, _ = get_user_row(uid)
+    if uid not in ADMIN_IDS and bal <= 0:
+        await target_msg.answer("🌙 На балансе 0 разборов. Выбери пакет ниже 👇", reply_markup=buy_keyboard())
+        return
+    await state.set_state(MatrixForm.waiting_free_q)
+    await target_msg.answer(
+        f"✍️ Свободный вопрос по твоим цифрам (базовая дата: {bdate})\n\n"
+        "Напиши свою жизненную ситуацию одним сообщением — разберу её по твоим проверенным энергиям (+ 2 уточняющих вопроса в комплекте) 👇",
+        reply_markup=cancel_keyboard(),
+    )
+
+
+@dp.callback_query(F.data == "new_free_q")
+async def cb_new_free_q(callback: types.CallbackQuery, state: FSMContext):
+    await callback.answer()
+    await callback.message.delete()
+    await start_new_free_q(callback.message, state, callback.from_user.id)
+
+
+@dp.message(MatrixForm.waiting_free_q, ~F.text.in_(MENU_BUTTONS))
+async def process_free_q(message: types.Message, state: FSMContext):
+    q_txt = (message.text or "").strip()
+    if len(q_txt) < 5:
+        await message.answer("✍️ Напиши вопрос чуть подробнее (хотя бы пару слов) 👇", reply_markup=cancel_keyboard())
+        return
+    uid = message.from_user.id
+    bdate, _, _, _, _ = get_user_row(uid)
+    parsed = parse_date_str(bdate)
+    if not parsed:
+        return
+    if not spend_balance(uid):
+        await state.clear()
+        await message.answer("🌙 На балансе 0 разборов. Выбери пакет ниже 👇", reply_markup=buy_keyboard())
+        return
+    await state.clear()
+    wait_msg = await message.answer("🕯 Смотрю твой вопрос по точным цифрам...")
+    try:
+        m = calculate_matrix_verified(*parsed)
+        data_txt = (
+            f"Дата: {m['date']} | Центр: {m['center']} | Визитная карточка: {m['visit_card']} | Код талантов: {m['talents']} | "
+            f"Базовый урок: {m['base_lesson']} | Материальный барьер: {m['material_barrier']} | Линия финансов: {m['finance_line']} | "
+            f"Линия отношений: {m['relations_line']} | Фокус возраста ({m['age']} лет): {m['outer']['cur_val']}"
+        )
+        ans = await generate_short_ai(
+            f"Ответь предельно конкретно, живо и по фактам (до 1900 символов, без воды и запрещённых слов) на личный вопрос: «{q_txt[:600]}».",
+            data_txt,
+        )
+        full_rep = f"✍️ ОТВЕТ НА ТВОЙ ВОПРОС ({m['date']})\n\n{ans}"
+        save_followup_state(uid, full_rep, 2, update_ts=True)
+        hint = "\n\n💡 К этому ответу доступны 2 уточняющих вопроса в течение 3 дней — кнопка останется под сообщением."
+        chunks = split_chunks(full_rep + hint, limit=3850)
+        kb = followup_keyboard(2)
+        await wait_msg.edit_text(chunks[0], reply_markup=kb if len(chunks) == 1 else None)
+        for idx, ch in enumerate(chunks[1:], 1):
+            await message.answer(ch, reply_markup=kb if idx == len(chunks) - 1 else None)
+    except Exception as e:
+        refund_balance(uid)
+        await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), разбор возвращён на баланс.")
+
+
+@dp.callback_query(F.data == "ask_followup")
+async def cb_ask_followup(callback: types.CallbackQuery, state: FSMContext):
+    await callback.answer()
+    uid = callback.from_user.id
+    report_ctx, left = get_followup_state(uid)
+    if not report_ctx or left <= 0:
+        try:
+            await callback.message.edit_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+        await callback.message.answer("⏳ Срок действия уточняющих вопросов (3 дня) истёк или вопросы закончились. Выбери раздел в меню 👇")
+        return
+    await callback.message.answer(
+        f"💬 Напиши уточняющий вопрос строго по теме этого разбора (осталось {left} из 2) 👇",
+        reply_markup=cancel_keyboard(),
+    )
+    await state.set_state(MatrixForm.waiting_followup_q)
+
+
+@dp.message(MatrixForm.waiting_followup_q, ~F.text.in_(MENU_BUTTONS))
+async def process_followup_q(message: types.Message, state: FSMContext):
+    uid = message.from_user.id
+    report_ctx, left = get_followup_state(uid)
+    if not report_ctx or left <= 0:
+        await state.clear()
+        await message.answer("⏳ Активных уточняющих вопросов не осталось. Выбери нужный раздел в меню внизу 👇")
+        return
+    q_txt = (message.text or "").strip()[:1000]
+    if re.search(r"\b\d{1,2}[./\-]\d{1,2}[./\-]\d{4}\b", q_txt):
+        await message.answer(
+            "⚠️ Уточняющие вопросы работают только по цифрам уже выданного разбора — расчёт новых дат здесь недоступен. Нажми «📅 Разобрать другую дату» или задай вопрос по текущему разбору 👇",
+            reply_markup=cancel_keyboard(),
+        )
+        return
+    wait_msg = await message.answer("🕯 Смотрю ответ по текущему разбору...")
+    try:
+        ans = await generate_followup_answer(report_ctx, q_txt)
+        if ans.startswith("OFFTOPIC"):
+            clean_msg = ans.replace("OFFTOPIC", "", 1).strip(" :.-")
+            await wait_msg.edit_text(
+                f"⚠️ {clean_msg or 'Этот вопрос относится к другой теме или человеку. Выбери нужный раздел в главном меню 👇'}",
+                reply_markup=cancel_keyboard(),
+            )
+            return
+        new_left = left - 1
+        save_followup_state(uid, report_ctx, new_left, update_ts=False)
+        await state.clear()
+        await wait_msg.edit_text(f"💬 ОТВЕТ ПО РАЗБОРУ:\n\n{ans}", reply_markup=followup_keyboard(new_left))
+    except Exception as e:
+        await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй отправить вопрос ещё раз.")
+@dp.message(F.text == "📅 Разобрать другую дату")
+async def menu_other_date(message: types.Message, state: FSMContext):
+    await state.clear()
+    uid = message.from_user.id
+    _, _, bal, _, _ = get_user_row(uid)
+    if uid not in ADMIN_IDS and bal <= 0:
+        await message.answer("🌙 На балансе 0 разборов. Выбери пакет ниже 👇", reply_markup=buy_keyboard())
+        return
+    await state.set_state(MatrixForm.waiting_other_date)
+    await message.answer(
+        "📅 Напиши дату рождения человека (партнёра, ребёнка или друга) в формате ДД.ММ.ГГГГ — сделаю полный разбор (начнём с Этапа 1 + Квадрата, далее по 1 этапу на кнопку) 👇",
+        reply_markup=cancel_keyboard(),
+    )
+
+
+@dp.callback_query(F.data == "ask_other_date")
+async def cb_ask_other_date(callback: types.CallbackQuery, state: FSMContext):
+    await callback.answer()
+    await menu_other_date(callback.message, state)
+
+
+@dp.message(MatrixForm.waiting_other_date, ~F.text.in_(MENU_BUTTONS))
+async def process_other_date(message: types.Message, state: FSMContext):
+    parsed = parse_date_str(message.text or "")
+    if not parsed:
+        await message.answer("❌ Не распознал дату. Введи в формате ДД.ММ.ГГГГ 👇", reply_markup=cancel_keyboard())
+        return
+    uid = message.from_user.id
+    if not spend_balance(uid):
+        await state.clear()
+        await message.answer("🌙 На балансе 0 разборов. Выбери пакет ниже 👇", reply_markup=buy_keyboard())
+        return
+    await state.clear()
+    other_str = f"{parsed[0]:02d}.{parsed[1]:02d}.{parsed[2]}"
+    cursor.execute("UPDATE users SET active_matrix_date = ? WHERE user_id = ?", (other_str, uid))
+    conn.commit()
+    await deliver_stage(message, uid, other_str, stage=1, is_free_intro=False, refund_on_fail=True)
+
+
+@dp.message(F.text.in_({"💑 Совместимость (скоро)", "🗓 Прогноз по годам (скоро)"}))
+async def coming_soon_sections(message: types.Message, state: FSMContext):
+    await state.clear()
+    await message.answer(
+        "🛠 Этот раздел уже в разработке и скоро откроется в главном меню!\n\n"
+        "А пока ты можешь разобрать дату партнёра или близкого через кнопку «📅 Разобрать другую дату» — в 4-м и 8-м этапах уже есть разбор сценариев в отношениях и фокус текущего года 👇",
+        reply_markup=main_keyboard(),
+    )
+
+
+@dp.message(F.text == "🎁 Код дня (Бесплатно • 1 раз в день)")
+async def daily_code(message: types.Message, state: FSMContext):
+    await state.clear()
+    uid = message.from_user.id
+    bdate, last_daily, _, _, _ = get_user_row(uid)
+    parsed = parse_date_str(bdate)
+    if not parsed:
+        await message.answer("📅 Сначала напиши свою дату рождения в формате ДД.ММ.ГГГГ 👇", reply_markup=cancel_keyboard())
+        await state.set_state(MatrixForm.waiting_own_date)
+        return
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    if last_daily == today_str and uid not in ADMIN_IDS:
+        await message.answer("🌙 Твой личный Код дня на сегодня уже открыт (1 раз в сутки). Возвращайся завтра 👇", reply_markup=buy_keyboard())
+        return
+
+    now = datetime.now()
+    m = calculate_matrix_verified(*parsed)
+    day_energy = reduce_22(m["raw"]["a"] + reduce_22(now.day) + reduce_22(now.month) + reduce_22(sum(int(ch) for ch in str(now.year))))
+    wait_msg = await message.answer("🌅 Считаю твой фокус на сегодняшний день...")
+    try:
+        data_txt = f"Дата рождения: {m['date']} | Центр: {m['center']} | Сегодня: {now.strftime('%d.%m.%Y')} | Энергия дня: {day_energy}"
+        report = await generate_short_ai(
+            "Дай короткий, живой «Код дня» на сегодня (до 900 символов, без воды): 1) На что сделать ставку сегодня; 2) Где можно слить нервы; 3) Одно конкретное действие.",
+            data_txt,
+        )
+        cursor.execute("UPDATE users SET last_daily_date = ? WHERE user_id = ?", (today_str, uid))
+        conn.commit()
+        await wait_msg.edit_text(f"🎁 ТВОЙ КОД ДНЯ НА {now.strftime('%d.%m.%Y')}\n\n{report}")
+    except Exception as e:
+        await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй ещё раз.")
+@dp.message(F.text == "💳 Баланс и Тарифы")
 async def show_balance(message: types.Message, state: FSMContext):
     await state.clear()
-    bdate, _, bal, _ = get_user_row(message.from_user.id)
+    bdate, _, bal, _, _ = get_user_row(message.from_user.id)
     bal_label = "Безлимит (Админ)" if message.from_user.id in ADMIN_IDS else f"{bal} шт."
     await message.answer(
         f"💳 Твой баланс: {bal_label}\n📅 Сохранённая дата: {bdate or 'не указана'}\n\n"
         "• 🎁 «Код дня» — бесплатно 1 раз в сутки;\n"
-        "• Любой глубокий разбор = 1 разбор с баланса + 2 уточняющих вопроса (действуют 3 дня).\n\n"
+        "• 🧬 1 полный разбор (все 8 этапов + Нумерологический квадрат + 2 уточняющих вопроса) = 1 разбор с баланса.\n\n"
         "🐣 Как пополнить ⭐ за 30 секунд без регистрации:\n"
         "1️⃣ Скопируй свой никнейм в Telegram (без @).\n"
         "2️⃣ Нажми «🟣 Пополнить ⭐ через Kupikod» ниже, вставь ник и оплати картой РФ или СБП.\n"
@@ -478,13 +995,13 @@ async def process_buy(callback: types.CallbackQuery):
     await callback.answer()
     pack = callback.data.replace("mbuy_", "")
     tariffs = {
-        "1": ("1 разбор Матрицы (+2 вопроса)", "Глубокий разбор + 2 уточняющих вопроса", 100, "m_pack_1"),
-        "3": ("Пакет «3 разбора Матрицы»", "3 разбора на себя, семью и прогнозы", 250, "m_pack_3"),
+        "1": ("1 полный разбор (Этапы 2–8 + 2 вопроса)", "Глубокий 8-этапный разбор + Нумерологический квадрат", 100, "m_pack_1"),
+        "3": ("Пакет «3 полных разбора»", "3 разбора на себя и близких", 250, "m_pack_3"),
         "7": ("Пакет «Вся семья / 7 разборов»", "7 разборов на всю семью", 500, "m_pack_7"),
     }
     if pack not in tariffs:
         return
-    title, desc, amount, payload = tariffs.get(pack)
+    title, desc, amount, payload = tariffs[pack]
     await callback.message.answer_invoice(
         title=title, description=desc, prices=[LabeledPrice(label=title, amount=amount)],
         provider_token="", payload=payload, currency="XTR",
@@ -503,12 +1020,12 @@ async def successful_payment(message: types.Message):
     stars_paid = message.successful_payment.total_amount
     cursor.execute("UPDATE users SET paid_readings = COALESCE(paid_readings, 0) + ? WHERE user_id = ?", (added, message.from_user.id))
     conn.commit()
-    _, _, new_bal, _ = get_user_row(message.from_user.id)
+    _, _, new_bal, _, _ = get_user_row(message.from_user.id)
     await message.answer(f"✨ Оплата прошла успешно! Начислено: +{added}. Баланс: {new_bal} шт.", reply_markup=main_keyboard())
     uname = f"@{message.from_user.username}" if message.from_user.username else "без ника"
     for notify_id in (610828745, 1273001338):
         try:
-            await bot.send_message(notify_id, f"💰 Оплата в Нумерологии: {uname} (ID: {message.from_user.id}) -> +{added} разборов за {stars_paid} ⭐")
+            await bot.send_message(notify_id, f"💰 Оплата в 22 Энергиях: {uname} (ID: {message.from_user.id}) -> +{added} разборов за {stars_paid} ⭐")
         except Exception:
             pass
 
@@ -534,434 +1051,6 @@ async def show_taro_promo(message: types.Message, state: FSMContext):
         "В нашем втором боте работают мгновенные расклады Таро и двухшаговое толкование снов (1-й сон бесплатно) 👇",
         reply_markup=kb,
     )
-async def ensure_birth_date(message: types.Message, state: FSMContext, user_id: int | None = None) -> tuple[int, int, int] | None:
-    uid = user_id or message.from_user.id
-    cursor.execute(
-        "INSERT OR IGNORE INTO users (user_id, username, birth_date, last_daily_date, paid_readings, free_intro_used) VALUES (?, ?, '', '', 0, 0)",
-        (uid, message.from_user.username if not user_id else None),
-    )
-    conn.commit()
-    bdate, _, _, _ = get_user_row(uid)
-    parsed = parse_date_str(bdate)
-    if not parsed:
-        await message.answer("📅 Сначала напиши свою дату рождения в формате ДД.ММ.ГГГГ (например, 05.09.1989) 👇", reply_markup=cancel_keyboard())
-        await state.set_state(MatrixForm.waiting_own_date)
-        return None
-    return parsed
-
-
-async def run_paid_report(message: types.Message, state: FSMContext, title: str, prompt_task: str, math_txt: str, user_id: int | None = None, max_chars: int = 1900, prefix_card: str = ""):
-    uid = user_id or message.from_user.id
-    if not spend_balance(uid):
-        await message.answer("🌙 На балансе 0 разборов. Выбери подходящий пакет ниже 👇", reply_markup=buy_keyboard())
-        return
-    wait_msg = await message.answer(f"🕯 Формирую отчёт «{title}» по точным цифрам...")
-    try:
-        report = await generate_ai_report(prompt_task, math_txt, max_chars=max_chars)
-        full_text = f"{prefix_card}{title}\n\n{report}"
-        save_followup_state(uid, full_text, 2, update_ts=True)
-        hint = "\n\n💡 К этому разбору доступны 2 уточняющих вопроса в течение 3 дней — кнопка останется активной под этим сообщением."
-        await wait_msg.edit_text(f"{full_text}{hint}", reply_markup=followup_keyboard(2))
-    except Exception as e:
-        refund_balance(uid)
-        await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), разбор возвращён на баланс.")
-
-
-@dp.message(F.text == "🎁 Код дня (Бесплатно • 1 раз в день)")
-async def daily_code(message: types.Message, state: FSMContext):
-    await state.clear()
-    uid = message.from_user.id
-    parsed = await ensure_birth_date(message, state, user_id=uid)
-    if not parsed:
-        return
-    today_str = datetime.now().strftime("%Y-%m-%d")
-    _, last_daily, _, _ = get_user_row(uid)
-    if last_daily == today_str and uid not in ADMIN_IDS:
-        await message.answer("🌙 Твой персональный Код дня на сегодня уже открыт (1 раз в сутки). Возвращайся завтра или выбери раздел в меню 👇", reply_markup=buy_keyboard())
-        return
-
-    d, mo, y = parsed
-    now = datetime.now()
-    m = calc_matrix(d, mo, y)
-    day_arc = r22(m.get("A") + r22(now.day) + r22(now.month) + r22(sum(int(ch) for ch in str(now.year))))
-    wait_msg = await message.answer("🌅 Считаю твой личный Код сегодняшнего дня...")
-    try:
-        math_txt = f"Дата рождения: {m.get('date')} | Характер: {m.get('A')} ({ARCANA_NAMES.get(m.get('A'))}), Центр: {m.get('E')} ({ARCANA_NAMES.get(m.get('E'))}) | Сегодня: {now.strftime('%d.%m.%Y')} | Аркан дня: {day_arc} ({ARCANA_NAMES.get(day_arc)})"
-        report = await generate_ai_report(
-            "Дай короткий, конкретный «Код дня» на сегодня (без воды): 1) На что сделать упор сегодня; 2) Где можно ошибиться или поссориться; 3) Одно точное действие на день.",
-            math_txt, max_chars=950,
-        )
-        cursor.execute("UPDATE users SET last_daily_date = ? WHERE user_id = ?", (today_str, uid))
-        conn.commit()
-        await wait_msg.edit_text(f"🎁 ТВОЙ КОД ДНЯ НА {now.strftime('%d.%m.%Y')}\n\n{report}")
-    except Exception as e:
-        await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй ещё раз.")
-@dp.message(F.text == "🧬 Код личности")
-async def menu_personality(message: types.Message, state: FSMContext):
-    await state.clear()
-    uid = message.from_user.id
-    parsed = await ensure_birth_date(message, state, user_id=uid)
-    if not parsed:
-        return
-    bdate = f"{parsed[0]:02d}.{parsed[1]:02d}.{parsed[2]}"
-    cost_tag = "Безлимит" if uid in ADMIN_IDS else "Списать 1 разбор"
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=f"✅ Открыть мой разбор ({bdate}) — {cost_tag}", callback_data="sub_person_full")],
-            [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
-        ]
-    )
-    await message.answer(
-        f"🧬 Полный код личности для твоей даты {bdate}\n\n"
-        "Всё о тебе в одном структурированном посте: схема Матрицы, характер, кармический хвост, родовые программы, Квадрат Пифагора и карта ресурса по 7 чакрам (+ 2 уточняющих вопроса).\n\n"
-        "Запускаем расчёт? 👇",
-        reply_markup=kb,
-    )
-
-
-@dp.message(F.text == "💑 Любовь и Пара")
-async def menu_love(message: types.Message, state: FSMContext):
-    await state.clear()
-    uid = message.from_user.id
-    if not await ensure_birth_date(message, state, user_id=uid):
-        return
-    cost_tag = "Безлимит" if uid in ADMIN_IDS else "1 разбор"
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=f"❤️ Совместимость по 2 датам ({cost_tag})", callback_data="sub_love_comp")],
-            [InlineKeyboardButton(text=f"🧲 Блоки в любви и мой типаж ({cost_tag})", callback_data="sub_love_blocks")],
-            [InlineKeyboardButton(text=f"💔 Разбор кризиса в паре ({cost_tag})", callback_data="sub_love_crisis")],
-            [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
-        ]
-    )
-    await message.answer("💑 Раздел «Любовь и Пара» — выбери нужный разбор 👇", reply_markup=kb)
-
-
-@dp.message(F.text == "💰 Деньги и Карьера")
-async def menu_money(message: types.Message, state: FSMContext):
-    await state.clear()
-    uid = message.from_user.id
-    if not await ensure_birth_date(message, state, user_id=uid):
-        return
-    cost_tag = "Безлимит" if uid in ADMIN_IDS else "1 разбор"
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=f"💸 Денежный код и блоки дохода ({cost_tag})", callback_data="sub_money_code")],
-            [InlineKeyboardButton(text=f"💼 Профессия, ниша и таланты ({cost_tag})", callback_data="sub_money_prof")],
-            [InlineKeyboardButton(text=f"🚀 План роста дохода ({cost_tag})", callback_data="sub_money_plan")],
-            [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
-        ]
-    )
-    await message.answer("💰 Раздел «Деньги и Карьера» — выбери тему 👇", reply_markup=kb)
-@dp.message(F.text == "📅 Прогноз и Даты")
-async def menu_forecast(message: types.Message, state: FSMContext):
-    await state.clear()
-    uid = message.from_user.id
-    if not await ensure_birth_date(message, state, user_id=uid):
-        return
-    cost_tag = "Безлимит" if uid in ADMIN_IDS else "1 разбор"
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=f"📆 Прогноз на текущий месяц ({cost_tag})", callback_data="sub_fc_month")],
-            [InlineKeyboardButton(text=f"🗓 Прогноз на год жизни ({cost_tag})", callback_data="sub_fc_year")],
-            [InlineKeyboardButton(text=f"🎯 Проверка даты события ({cost_tag})", callback_data="sub_fc_event")],
-            [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
-        ]
-    )
-    await message.answer("📅 Раздел «Прогноз и Даты» — выбери формат расчёта 👇", reply_markup=kb)
-
-
-@dp.message(F.text == "👨‍👩‍👧 Дети и Семья")
-async def menu_family(message: types.Message, state: FSMContext):
-    await state.clear()
-    uid = message.from_user.id
-    if not await ensure_birth_date(message, state, user_id=uid):
-        return
-    cost_tag = "Безлимит" if uid in ADMIN_IDS else "1 разбор"
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=f"🧒 Таланты и секции ребёнка ({cost_tag})", callback_data="sub_fam_child")],
-            [InlineKeyboardButton(text=f"🤝 Общий язык с ребёнком/родителем ({cost_tag})", callback_data="sub_fam_sync")],
-            [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
-        ]
-    )
-    await message.answer("👨‍👩‍👧 Раздел «Дети и Семья» — выбери задачу 👇", reply_markup=kb)
-
-
-@dp.message(F.text == "✍️ Свой вопрос")
-async def menu_free_question(message: types.Message, state: FSMContext):
-    await state.clear()
-    uid = message.from_user.id
-    parsed = await ensure_birth_date(message, state, user_id=uid)
-    if not parsed:
-        return
-    _, left_q = get_followup_state(uid)
-    if left_q > 0:
-        cost_tag = "Безлимит" if uid in ADMIN_IDS else "списать 1 разбор"
-        kb = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [InlineKeyboardButton(text=f"💬 Уточнить прошлый разбор (осталось {left_q} из 2)", callback_data="ask_followup")],
-                [InlineKeyboardButton(text=f"🆕 Задать новый вопрос по цифрам ({cost_tag})", callback_data="new_free_q")],
-                [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
-            ]
-        )
-        await message.answer("У тебя остались неиспользованные уточняющие вопросы по прошлому разбору — что выбираешь? 👇", reply_markup=kb)
-        return
-    await start_new_free_question(message, state, uid)
-
-
-async def start_new_free_question(message: types.Message, state: FSMContext, uid: int):
-    _, _, bal, _ = get_user_row(uid)
-    if uid not in ADMIN_IDS and bal <= 0:
-        await message.answer("🌙 На балансе 0 разборов. Выбери пакет ниже 👇", reply_markup=buy_keyboard())
-        return
-    bdate, _, _, _ = get_user_row(uid)
-    await state.update_data(input_mode="free_q")
-    await state.set_state(MatrixForm.waiting_input)
-    await message.answer(
-        f"✍️ Свободный вопрос по твоим цифрам (базовая дата: {bdate})\n\n"
-        "Напиши свою жизненную ситуацию одним сообщением. Если в вопросе участвует другой человек или дата события — впиши их прямо в текст 👇",
-        reply_markup=cancel_keyboard(),
-    )
-@dp.callback_query(F.data == "new_free_q")
-async def cb_new_free_q(callback: types.CallbackQuery, state: FSMContext):
-    await callback.answer()
-    await callback.message.delete()
-    await start_new_free_question(callback.message, state, callback.from_user.id)
-
-
-@dp.callback_query(F.data.startswith("sub_"))
-async def handle_sub_menu(callback: types.CallbackQuery, state: FSMContext):
-    await callback.answer()
-    uid = callback.from_user.id
-    sub = callback.data
-    bdate_own, _, bal, _ = get_user_row(uid)
-    p_own = parse_date_str(bdate_own)
-    if not p_own:
-        return
-
-    if sub == "sub_person_full":
-        await callback.message.delete()
-        m = calc_matrix(*p_own)
-        task = "Разбери всё о человеке в одном посте (В плюсе / В минусе / Что делать): 1) Характер и точка комфорта; 2) Кармический хвост и Родовые углы; 3) Квадрат Пифагора; 4) Где тело копит стресс по 7 чакрам."
-        await run_paid_report(callback.message, state, f"🧬 ПОЛНЫЙ КОД ЛИЧНОСТИ ({m.get('date')})", task, format_matrix_summary(m), user_id=uid, max_chars=2300, prefix_card=format_visual_card(m))
-        return
-
-    if sub in ("sub_love_blocks", "sub_fc_month", "sub_fc_year"):
-        await callback.message.delete()
-        m = calc_matrix(*p_own)
-        now = datetime.now()
-        if sub == "sub_love_blocks":
-            task = "Разбери по фактам (В плюсе / В минусе / Что делать): 1) Почему повторяется один сценарий в отношениях; 2) Какой партнёр подходит в быту; 3) Что изменить в поведении."
-            await run_paid_report(callback.message, state, f"🧲 БЛОКИ В ЛЮБВИ И ТИПАЖ ({m.get('date')})", task, format_matrix_summary(m), user_id=uid)
-        elif sub == "sub_fc_month":
-            month_arc = r22(m.get("E") + r22(now.month) + r22(sum(int(ch) for ch in str(now.year))))
-            math_txt = f"{format_matrix_summary(m)}\nМесяц: {now.strftime('%m.%Y')} | Аркан месяца: {month_arc} ({ARCANA_NAMES.get(month_arc)})"
-            task = "Дай чёткий прогноз на месяц по фактам: 1) Главная задача месяца; 2) Где деньги и возможности; 3) Где осторожность; 4) Удачные числа месяца."
-            await run_paid_report(callback.message, state, f"📆 ПРОГНОЗ НА МЕСЯЦ ({m.get('date')} | {now.strftime('%m.%Y')})", task, math_txt, user_id=uid)
-        else:
-            task = "Дай чёткий прогноз на текущий год жизни по внешнему кругу Матрицы: 1) Главный фокус возраста; 2) Возможности в деньгах и отношениях; 3) Главные риски года; 4) План действий."
-            await run_paid_report(callback.message, state, f"🗓 ПРОГНОЗ НА ГОД ЖИЗНИ ({m.get('date')} | {m.get('age')} лет)", task, format_matrix_summary(m), user_id=uid)
-        return
-
-    if sub in ("sub_money_code", "sub_money_prof", "sub_money_plan"):
-        cost_tag = "Безлимит" if uid in ADMIN_IDS else "1 разбор"
-        kb = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [InlineKeyboardButton(text=f"👤 Для себя ({bdate_own}) — {cost_tag}", callback_data=f"mtarget_{sub}_self")],
-                [InlineKeyboardButton(text=f"👥 Для другого человека — {cost_tag}", callback_data=f"mtarget_{sub}_other")],
-                [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
-            ]
-        )
-        await callback.message.edit_text("Для кого делаем финансовый расчёт? 👇", reply_markup=kb)
-        return
-
-    if uid not in ADMIN_IDS and bal <= 0:
-        await callback.message.edit_text("🌙 На балансе 0 разборов. Выбери пакет ниже 👇", reply_markup=buy_keyboard())
-        return
-
-    prompts_map = {
-        "sub_love_comp": f"💑 Твоя дата уже учтена ({bdate_own}). Напиши дату рождения ВТОРОГО человека в формате ДД.ММ.ГГГГ (или две любые даты через пробел) 👇",
-        "sub_love_crisis": f"💔 Твоя дата ({bdate_own}) учтена. Напиши дату партнёра в формате ДД.ММ.ГГГГ и в этом же сообщении коротко опиши суть кризиса 👇",
-        "sub_fc_event": "🎯 Напиши планируемую дату события в формате ДД.ММ.ГГГГ и само событие (свадьба, сделка, переезд, запуск) 👇",
-        "sub_fam_child": "🧒 Напиши дату рождения ребёнка в формате ДД.ММ.ГГГГ 👇",
-        "sub_fam_sync": f"🤝 Твоя дата ({bdate_own}) учтена. Напиши дату рождения ребёнка или родителя в формате ДД.ММ.ГГГГ 👇",
-    }
-    await state.update_data(input_mode=sub)
-    await state.set_state(MatrixForm.waiting_input)
-    await callback.message.edit_text(prompts_map.get(sub, "✍️ Введи дату в формате ДД.ММ.ГГГГ 👇"), reply_markup=cancel_keyboard())
-async def run_money_sub(message: types.Message, state: FSMContext, sub: str, parsed: tuple[int, int, int], uid: int):
-    m = calc_matrix(*parsed)
-    if sub == "sub_money_code":
-        task = "Разбери по фактам (В плюсе / В минусе / Что делать): 1) Денежный код и линия Любви и Денег; 2) Главные блокираторы дохода в быту; 3) Что перекрывает поток денег."
-        await run_paid_report(message, state, f"💸 ДЕНЕЖНЫЙ КОД ({m.get('date')})", task, format_matrix_summary(m), user_id=uid)
-    elif sub == "sub_money_prof":
-        task = "Разбери по фактам (В плюсе / В минусе / Что делать): 1) Триада талантов и подходящие ниши; 2) Найм, фриланс или свой бизнес; 3) Где будет быстрое выгорание."
-        await run_paid_report(message, state, f"💼 ПРОФЕССИЯ И ТАЛАНТЫ ({m.get('date')})", task, format_matrix_summary(m), user_id=uid)
-    else:
-        task = "Дай план роста дохода по цифрам (В плюсе / В минусе / Что делать): 1) Главная точка рычага в деньгах; 2) Что мешает пробить потолок; 3) 3 прикладных шага на ближайший месяц."
-        await run_paid_report(message, state, f"🚀 ПЛАН РОСТА ДОХОДА ({m.get('date')})", task, format_matrix_summary(m), user_id=uid)
-
-
-@dp.callback_query(F.data.startswith("mtarget_"))
-async def cb_money_target(callback: types.CallbackQuery, state: FSMContext):
-    await callback.answer()
-    uid = callback.from_user.id
-    parts = callback.data.split("_")
-    sub, mode = "_".join(parts[1:4]), parts[4]
-    if mode == "self":
-        bdate, _, _, _ = get_user_row(uid)
-        parsed = parse_date_str(bdate)
-        if not parsed:
-            return
-        await callback.message.delete()
-        await run_money_sub(callback.message, state, sub, parsed, uid)
-    else:
-        _, _, bal, _ = get_user_row(uid)
-        if uid not in ADMIN_IDS and bal <= 0:
-            await callback.message.edit_text("🌙 На балансе 0 разборов. Выбери пакет ниже 👇", reply_markup=buy_keyboard())
-            return
-        await state.update_data(input_mode=sub)
-        await state.set_state(MatrixForm.waiting_input)
-        await callback.message.edit_text("✍️ Введи дату рождения человека в формате ДД.ММ.ГГГГ 👇", reply_markup=cancel_keyboard())
-
-
-@dp.message(MatrixForm.waiting_input, ~F.text.in_(MENU_BUTTONS))
-async def process_waiting_input(message: types.Message, state: FSMContext):
-    uid = message.from_user.id
-    data = await state.get_data()
-    mode = data.get("input_mode", "")
-    txt = (message.text or "").strip()
-    raw_dates = re.findall(r"\b\d{1,2}[./\-]\d{1,2}[./\-]\d{4}\b", txt)
-    valid_dates = [parse_date_str(x) for x in raw_dates if parse_date_str(x)]
-    p1_own = await ensure_birth_date(message, state, user_id=uid)
-    if not p1_own:
-        return
-
-    if mode in ("sub_money_code", "sub_money_prof", "sub_money_plan"):
-        if not valid_dates:
-            await message.answer("❌ Не распознал дату. Введи в формате ДД.ММ.ГГГГ 👇", reply_markup=cancel_keyboard())
-            return
-        await state.clear()
-        await run_money_sub(message, state, mode, valid_dates[0], uid)
-        return
-
-    if mode == "free_q":
-        if len(txt) < 5:
-            await message.answer("✍️ Напиши вопрос чуть подробнее (хотя бы пару слов) 👇", reply_markup=cancel_keyboard())
-            return
-        await state.clear()
-        m_own = calc_matrix(*p1_own)
-        extra_info = ""
-        for idx_d, d_tup in enumerate(valid_dates[:2], 1):
-            m_ext = calc_matrix(*d_tup)
-            extra_info += f"\nДоп. дата {idx_d} ({m_ext.get('date')}): Центр={m_ext.get('E')}, Характер={m_ext.get('A')}, Хвост={m_ext.get('karmic_tail')}, Деньги={m_ext.get('love_money_line')}"
-        math_txt = f"{format_matrix_summary(m_own)}{extra_info}"
-        task = f"Ответь предельно конкретно по фактам (В плюсе / В минусе / Что делать) на личный вопрос пользователя: «{txt[:600]}»."
-        await run_paid_report(message, state, "✍️ ОТВЕТ НА ТВОЙ ВОПРОС ПО ЦИФРАМ", task, math_txt, user_id=uid)
-        return
-
-    if not valid_dates:
-        await message.answer("❌ Не увидел дату в формате ДД.ММ.ГГГГ. Напиши её ещё раз 👇", reply_markup=cancel_keyboard())
-        return
-
-    if mode == "sub_fam_child":
-        await state.clear()
-        m_ch = calc_matrix(*valid_dates[0])
-        task = "Разбери карту ребёнка по фактам (В плюсе / В минусе / Что делать): 1) Природные таланты и характер; 2) Какие кружки или спорт подойдут; 3) Как родителям не сломать мотивацию."
-        await run_paid_report(message, state, f"🧒 КАРТА РЕБЁНКА ({m_ch.get('date')})", task, format_matrix_summary(m_ch), user_id=uid)
-        return
-
-    if mode == "sub_fc_event":
-        await state.clear()
-        ev = valid_dates[0]
-        m_own = calc_matrix(*p1_own)
-        ev_arc = r22(m_own.get("A") + r22(ev[0]) + r22(ev[1]) + r22(sum(int(ch) for ch in str(ev[2]))))
-        math_txt = f"{format_matrix_summary(m_own)}\nДата события: {ev[0]:02d}.{ev[1]:02d}.{ev[2]} | Аркан даты: {ev_arc} ({ARCANA_NAMES.get(ev_arc)}) | Событие: {txt[:300]}"
-        task = "Оцени выбранную дату под задачу пользователя по фактам (В плюсе / В минусе / Что делать): 1) Подходит ли дата; 2) Какие риски учесть; 3) Как провести день выгодно."
-        await run_paid_report(message, state, f"🎯 ПРОВЕРКА ДАТЫ ({ev[0]:02d}.{ev[1]:02d}.{ev[2]})", task, math_txt, user_id=uid)
-        return
-
-    if len(valid_dates) >= 2:
-        p1, p2 = valid_dates[0], valid_dates[1]
-    else:
-        p1, p2 = p1_own, valid_dates[0]
-        if p1 == p2:
-            own_str = f"{p1_own[0]:02d}.{p1_own[1]:02d}.{p1_own[2]}"
-            await message.answer(
-                f"⚠️ Это твоя же дата ({own_str}) — она уже учтена как первый человек. Напиши дату ВТОРОГО человека (или две разные даты через пробел) 👇",
-                reply_markup=cancel_keyboard(),
-            )
-            return
-
-    await state.clear()
-    m1, m2 = calc_matrix(*p1), calc_matrix(*p2)
-    comp = calc_compatibility(m1, m2)
-    math_txt = (
-        f"Человек 1: {m1.get('date')} (Центр: {m1.get('E')}, Хвост: {m1.get('karmic_tail')}, Деньги: {m1.get('love_money_line')})\n"
-        f"Человек 2: {m2.get('date')} (Центр: {m2.get('E')}, Хвост: {m2.get('karmic_tail')}, Деньги: {m2.get('love_money_line')})\n"
-        f"Совместимость: Характер={comp.get('cA')}, Таланты={comp.get('cB')}, Финансы={comp.get('cC')}, Хвост={comp.get('cTail')}, Центр={comp.get('cE')}, Линия Денег={comp.get('cMoney')}\n"
-        f"Комментарий: {txt[:300]}"
-    )
-    if mode == "sub_love_comp":
-        task = "Разбери совместимость пары по фактам (В плюсе / В минусе / Что делать): 1) Главная сила союза; 2) Из-за чего будут ссоры; 3) Деньги и быт; 4) Правило, как договариваться."
-        await run_paid_report(message, state, f"❤️ СОВМЕСТИМОСТЬ ({m1.get('date')} + {m2.get('date')})", task, math_txt, user_id=uid)
-    elif mode == "sub_love_crisis":
-        task = "Разбери кризис в паре по фактам (В плюсе / В минусе / Что делать): 1) Истинная причина конфликта; 2) Где каждый перегибает палку; 3) Конкретный шаг для выхода из тупика."
-        await run_paid_report(message, state, f"💔 РАЗБОР КРИЗИСА ({m1.get('date')} + {m2.get('date')})", task, math_txt, user_id=uid)
-    else:
-        task = "Разбери отношения родителя и ребёнка по фактам (В плюсе / В минусе / Что делать): 1) В чём похожи и где сталкиваетесь; 2) Чего нельзя делать в общении; 3) Как выстроить доверие."
-        await run_paid_report(message, state, f"🤝 ОБЩИЙ ЯЗЫК ({m1.get('date')} + {m2.get('date')})", task, math_txt, user_id=uid)
-@dp.callback_query(F.data == "ask_followup")
-async def cb_ask_followup(callback: types.CallbackQuery, state: FSMContext):
-    await callback.answer()
-    uid = callback.from_user.id
-    report_ctx, left = get_followup_state(uid)
-    if not report_ctx or left <= 0:
-        try:
-            await callback.message.edit_reply_markup(reply_markup=None)
-        except Exception:
-            pass
-        await callback.message.answer("⏳ Срок действия уточняющих вопросов по этому разбору (3 дня) истёк или вопросы закончились. Выбери новый раздел в меню 👇")
-        return
-    await callback.message.answer(
-        f"💬 Напиши уточняющий вопрос строго по теме этого разбора (осталось {left} из 2) 👇",
-        reply_markup=cancel_keyboard(),
-    )
-    await state.set_state(MatrixForm.waiting_followup_q)
-
-
-@dp.message(MatrixForm.waiting_followup_q, ~F.text.in_(MENU_BUTTONS))
-async def process_followup_q(message: types.Message, state: FSMContext):
-    uid = message.from_user.id
-    report_ctx, left = get_followup_state(uid)
-    if not report_ctx or left <= 0:
-        await state.clear()
-        await message.answer("⏳ Активных уточняющих вопросов не осталось. Выбери нужный раздел в меню внизу 👇")
-        return
-    q_txt = (message.text or "").strip()[:1000]
-    if re.search(r"\b\d{1,2}[./\-]\d{1,2}[./\-]\d{4}\b", q_txt):
-        await message.answer(
-            "⚠️ Уточняющие вопросы работают только по цифрам уже выданного разбора — расчёт новых дат здесь недоступен. Выбери нужный раздел в меню внизу или задай вопрос по текущему отчёту 👇",
-            reply_markup=cancel_keyboard(),
-        )
-        return
-    wait_msg = await message.answer("🕯 Смотрю ответ по текущему разбору...")
-    try:
-        ans = await generate_followup_answer(report_ctx, q_txt)
-        if ans.startswith("OFFTOPIC"):
-            clean_msg = ans.replace("OFFTOPIC", "", 1).strip(" :.-")
-            await wait_msg.edit_text(
-                f"⚠️ {clean_msg or 'Этот вопрос относится к другой теме. Для нового направления выбери соответствующий раздел в главном меню 👇'}",
-                reply_markup=cancel_keyboard(),
-            )
-            return
-        new_left = left - 1
-        save_followup_state(uid, report_ctx, new_left, update_ts=False)
-        await state.clear()
-        await wait_msg.edit_text(f"💬 ОТВЕТ ПО РАЗБОРУ:\n\n{ans}", reply_markup=followup_keyboard(new_left))
-    except Exception as e:
-        await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй отправить вопрос ещё раз.")
 
 
 @dp.message(F.text == "/stats")
@@ -974,7 +1063,7 @@ async def bot_stats(message: types.Message):
     with_date = next(iter(cursor.fetchone()), 0)
     cursor.execute("SELECT COALESCE(SUM(paid_readings), 0) FROM users")
     bal_sum = next(iter(cursor.fetchone()), 0)
-    await message.answer(f"📊 СТАТИСТИКА:\n• Всего: {total}\n• С датой: {with_date}\n• Баланс разборов: {bal_sum}\n• База: {DB_PATH}")
+    await message.answer(f"📊 СТАТИСТИКА:\n• Всего: {total}\n• С датой: {with_date}\n• Баланс разборов: {bal_sum}")
 
 
 @dp.message(F.text == "/test_pay")
@@ -982,7 +1071,7 @@ async def test_pay(message: types.Message):
     if message.from_user.id not in ADMIN_IDS:
         return
     await message.answer_invoice(
-        title="Тест оплаты Матрицы (1 ⭐)", description="Проверка начисления +1 разбора",
+        title="Тест оплаты (1 ⭐)", description="Проверка начисления +1 разбора",
         prices=[LabeledPrice(label="Тест 1 ⭐", amount=1)], provider_token="", payload="m_pack_1", currency="XTR",
     )
 
@@ -994,19 +1083,17 @@ async def fallback_handler(message: types.Message, state: FSMContext):
         (message.from_user.id, message.from_user.username),
     )
     conn.commit()
-    report_ctx, left = get_followup_state(message.from_user.id)
-    if report_ctx and left > 0 and (message.text or "").strip() not in MENU_BUTTONS:
-        await process_followup_q(message, state)
-        return
-    bdate, _, _, _ = get_user_row(message.from_user.id)
-    if not bdate and parse_date_str(message.text or ""):
+    txt = (message.text or "").strip()
+    bdate, _, _, _, _ = get_user_row(message.from_user.id)
+    if not bdate and len(txt) <= 12 and parse_date_str(txt):
         await process_own_date(message, state)
         return
     await state.clear()
-    await message.answer(welcome_text(message.from_user.id), reply_markup=main_keyboard())
     if not bdate:
-        await message.answer("✍️ Напиши свою дату рождения в формате ДД.ММ.ГГГГ (например, 05.09.1989) 👇")
+        await message.answer("✍️ Сначала напиши свою дату рождения в формате ДД.ММ.ГГГГ (например, 15.08.1992) 👇", reply_markup=main_keyboard())
         await state.set_state(MatrixForm.waiting_own_date)
+    else:
+        await message.answer("👇 Выбери нужный раздел на панели кнопок внизу:", reply_markup=main_keyboard())
 
 
 async def main():

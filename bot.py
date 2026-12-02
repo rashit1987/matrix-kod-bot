@@ -356,7 +356,7 @@ async def generate_single_stage(m: dict, stage: int) -> str:
 
     task, data_txt = stages_spec[stage]
     resp = await ai_client.chat.completions.create(
-        model="deepseek/deepseek-v4.1-flash-1017-alt-lowcost",
+model="google/gemini-2.5-flash",
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": f"{task}\n\nПроверенные цифры:\n{data_txt}"},
@@ -370,7 +370,7 @@ async def generate_single_stage(m: dict, stage: int) -> str:
 
 async def generate_short_ai(task: str, data_txt: str) -> str:
     resp = await ai_client.chat.completions.create(
-        model="deepseek/deepseek-v4.1-flash-1017-alt-lowcost",
+model="google/gemini-2.5-flash",
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": f"{task}\n\nПроверенные цифры:\n{data_txt}"},
@@ -391,7 +391,7 @@ async def generate_followup_answer(report_context: str, question: str) -> str:
         "начни ответ ровно со слова OFFTOPIC и коротко объясни, что для другой даты или нового вопроса нужно нажать соответствующую кнопку в меню."
     )
     resp = await ai_client.chat.completions.create(
-        model="deepseek/deepseek-v4.1-flash-1017-alt-lowcost",
+model="google/gemini-2.5-flash",
         messages=[
             {"role": "system", "content": followup_sys},
             {"role": "user", "content": f"Контекст разбора:\n{report_context[:2500]}\n\nУточняющий вопрос (до 950 символов):\n{question}"},

@@ -356,28 +356,24 @@ async def generate_single_stage(m: dict, stage: int) -> str:
 
     task, data_txt = stages_spec[stage]
     resp = await ai_client.chat.completions.create(
-model="google/gemini-2.5-flash",
+        model="google/gemini-2.5-flash-lite",
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": f"{task}\n\nПроверенные цифры:\n{data_txt}"},
         ],
         temperature=0.6,
-        presence_penalty=0.25,
-        frequency_penalty=0.35,
     )
     return resp.choices[0].message.content
 
 
 async def generate_short_ai(task: str, data_txt: str) -> str:
     resp = await ai_client.chat.completions.create(
-model="google/gemini-2.5-flash",
+        model="google/gemini-2.5-flash-lite",
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": f"{task}\n\nПроверенные цифры:\n{data_txt}"},
         ],
         temperature=0.6,
-        presence_penalty=0.25,
-        frequency_penalty=0.35,
     )
     return resp.choices[0].message.content
 
@@ -391,14 +387,12 @@ async def generate_followup_answer(report_context: str, question: str) -> str:
         "начни ответ ровно со слова OFFTOPIC и коротко объясни, что для другой даты или нового вопроса нужно нажать соответствующую кнопку в меню."
     )
     resp = await ai_client.chat.completions.create(
-model="google/gemini-2.5-flash",
+        model="google/gemini-2.5-flash-lite",
         messages=[
             {"role": "system", "content": followup_sys},
             {"role": "user", "content": f"Контекст разбора:\n{report_context[:2500]}\n\nУточняющий вопрос (до 950 символов):\n{question}"},
         ],
         temperature=0.55,
-        presence_penalty=0.25,
-        frequency_penalty=0.35,
     )
     cleaned = re.sub(r"^#+\s*", "", resp.choices[0].message.content, flags=re.MULTILINE).replace("**", "").strip()
     return cleaned[:3500]

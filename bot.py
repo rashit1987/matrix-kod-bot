@@ -196,7 +196,7 @@ def format_matrix_summary(m: dict) -> str:
         f"• Квадрат Пифагора: Число пути = {pyth.get('life_path')} | Ячейки: {p_cells}"
     )
     
-    def render_matrix_image(m: dict) -> BufferedInputFile:
+def render_matrix_image(m: dict) -> BufferedInputFile:
     W, H = 800, 860
     img = Image.new("RGB", (W, H), (16, 18, 32))
     draw = ImageDraw.Draw(img)

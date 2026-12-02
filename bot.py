@@ -542,7 +542,7 @@ async def process_own_date(message: types.Message, state: FSMContext):
             try:
                 photo = render_matrix_image(m)
                 cap = f"🔢 Персональная Матрица ({bdate_str})\nХвост: {m.get('karmic_tail')} | Таланты: {m.get('talents_triad')}\nЛиния Любви и Денег: {m.get('love_money_line')}"
-                await bot.send_photo (await bot.send_photo(uid, photo, caption=cap)
+                await bot.send_photo(uid, photo, caption=cap)
             except Exception as img_err:
                 logging.error(f"Matrix image error: {img_err}")
             await wait_msg.edit_text(f"✨ ТВОЙ ЭКСПРЕСС-ПОРТРЕТ ({bdate_str})\n\n{report}")

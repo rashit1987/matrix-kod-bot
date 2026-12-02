@@ -3,8 +3,6 @@ import logging
 import os
 import re
 import sqlite3
-import struct
-import zlib
 from datetime import datetime
 from urllib.parse import quote
 from aiogram import Bot, Dispatcher, F, types
@@ -13,7 +11,6 @@ from aiogram.filters import CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (
-    BufferedInputFile,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     KeyboardButton,
@@ -170,6 +167,8 @@ def calc_matrix(d: int, mo: int, y: int) -> dict:
         "octa_str": ", ".join(f"{k}л:{v}" for k, v in zip(octa_keys, octa_vals)),
         "pyth": calc_pythagoras(d, mo, y),
     }
+
+
 def calc_compatibility(m1: dict, m2: dict) -> dict:
     cA, cB = r22(m1.get("A") + m2.get("A")), r22(m1.get("B") + m2.get("B"))
     cC, cD = r22(m1.get("C") + m2.get("C")), r22(m1.get("D") + m2.get("D"))
@@ -177,6 +176,18 @@ def calc_compatibility(m1: dict, m2: dict) -> dict:
     cTail = f"{r22(cE + cD)} — {r22(r22(cE + cD) + cD)} — {cD}"
     cMoney = f"{r22(cE + cD)} — {r22(r22(cE + cD) + r22(cE + cC))} — {r22(cE + cC)}"
     return {"cA": cA, "cB": cB, "cC": cC, "cD": cD, "cE": cE, "cTail": cTail, "cMoney": cMoney}
+
+
+def format_visual_card(m: dict) -> str:
+    return (
+        f"🔷 СХЕМА МАТРИЦЫ ({m.get('date')})\n"
+        f"         [{m.get('B'):02d}] Таланты\n"
+        f"   ({m.get('F'):02d})    │    ({m.get('G'):02d})\n"
+        f"[{m.get('A'):02d}] ─── [{m.get('E'):02d}] ─── [{m.get('C'):02d}]\n"
+        f"   ({m.get('I'):02d})    │    ({m.get('H'):02d})\n"
+        f"         [{m.get('D'):02d}] Хвост\n"
+        f"• Хвост: {m.get('karmic_tail')} | Линия Денег: {m.get('love_money_line')}\n\n"
+    )
 
 
 def format_matrix_summary(m: dict) -> str:
@@ -193,98 +204,6 @@ def format_matrix_summary(m: dict) -> str:
         f"• Карта здоровья (7 чакр):\n{chakras_txt}\n"
         f"• Квадрат Пифагора: Число пути = {pyth.get('life_path')} | Ячейки: {p_cells}"
     )
-
-
-def render_matrix_image(m: dict) -> BufferedInputFile:
-    W, H = 640, 640
-    bg = (16, 18, 32)
-    buf = bytearray(bg * (W * H))
-
-    def set_px(x: int, y: int, c: tuple[int, int, int]):
-        if 0 <= x < W and 0 <= y < H:
-            i = (y * W + x) * 3
-            buf[i], buf[i + 1], buf[i + 2] = c[0], c[1], c[2]
-
-    def draw_line(x0: int, y0: int, x1: int, y1: int, c: tuple[int, int, int], thick: int = 2):
-        steps = max(abs(x1 - x0), abs(y1 - y0), 1)
-        for s in range(steps + 1):
-            x = int(x0 + (x1 - x0) * s / steps)
-            y = int(y0 + (y1 - y0) * s / steps)
-            for dx in range(-thick // 2, thick // 2 + 1):
-                for dy in range(-thick // 2, thick // 2 + 1):
-                    set_px(x + dx, y + dy, c)
-
-    def draw_circle(cx0: int, cy0: int, r: int, fill_c: tuple[int, int, int], border_c: tuple[int, int, int]):
-        r2 = r * r
-        ri2 = (r - 3) * (r - 3)
-        for dy in range(-r, r + 1):
-            for dx in range(-r, r + 1):
-                d2 = dx * dx + dy * dy
-                if d2 <= r2:
-                    set_px(cx0 + dx, cy0 + dy, border_c if d2 >= ri2 else fill_c)
-
-    DIGITS = {
-        "0": ["111", "101", "101", "101", "111"], "1": ["010", "110", "010", "010", "111"],
-        "2": ["111", "001", "111", "100", "111"], "3": ["111", "001", "111", "001", "111"],
-        "4": ["101", "101", "111", "001", "001"], "5": ["111", "100", "111", "001", "111"],
-        "6": ["111", "100", "111", "101", "111"], "7": ["111", "001", "001", "010", "010"],
-        "8": ["111", "101", "111", "101", "111"], "9": ["111", "101", "111", "001", "111"],
-    }
-
-    def draw_num(cx0: int, cy0: int, val: int, c: tuple[int, int, int], scale: int = 3):
-        s = str(val)
-        sx = cx0 - (len(s) * 4 * scale - scale) // 2
-        sy = cy0 - (5 * scale) // 2
-        for idx, ch in enumerate(s):
-            for ry, row in enumerate(DIGITS.get(ch, DIGITS["0"])):
-                for rx, bit in enumerate(row):
-                    if bit == "1":
-                        for dy in range(scale):
-                            for dx in range(scale):
-                                set_px(sx + idx * 4 * scale + rx * scale + dx, sy + ry * scale + dy, c)
-
-    cx, cy, R = 320, 320, 225
-    dR = int(R * 0.7071)
-    pts_diag = [(cx - dR, cy - dR), (cx + dR, cy - dR), (cx + dR, cy + dR), (cx - dR, cy + dR)]
-    pts_orth = [(cx - R, cy), (cx, cy - R), (cx + R, cy), (cx, cy + R)]
-
-    for i in range(4):
-        draw_line(*pts_diag[i], *pts_diag[(i + 1) % 4], (115, 95, 175), 3)
-        draw_line(*pts_orth[i], *pts_orth[(i + 1) % 4], (218, 178, 92), 3)
-    draw_line(cx - R, cy, cx + R, cy, (85, 95, 145), 2)
-    draw_line(cx, cy - R, cx, cy + R, (85, 95, 145), 2)
-    draw_line(cx - dR, cy - dR, cx + dR, cy + dR, (70, 75, 120), 2)
-    draw_line(cx + dR, cy - dR, cx - dR, cy + dR, (70, 75, 120), 2)
-
-    A, B, C, D, E = m.get("A"), m.get("B"), m.get("C"), m.get("D"), m.get("E")
-    F, G, H, I = m.get("F"), m.get("G"), m.get("H"), m.get("I")
-    nodes = [
-        (cx - R // 2, cy, 20, r22(A + E), (32, 38, 68), (130, 150, 220), (255, 255, 255), 2),
-        (cx, cy - R // 2, 20, r22(B + E), (32, 38, 68), (130, 150, 220), (255, 255, 255), 2),
-        (cx + R // 2, cy, 20, r22(C + E), (38, 58, 52), (110, 210, 160), (255, 255, 255), 2),
-        (cx, cy + R // 2, 20, r22(D + E), (68, 34, 52), (225, 115, 155), (255, 255, 255), 2),
-        (pts_diag[0][0], pts_diag[0][1], 25, F, (44, 38, 78), (165, 140, 235), (255, 255, 255), 3),
-        (pts_diag[1][0], pts_diag[1][1], 25, G, (44, 38, 78), (165, 140, 235), (255, 255, 255), 3),
-        (pts_diag[2][0], pts_diag[2][1], 25, H, (44, 38, 78), (165, 140, 235), (255, 255, 255), 3),
-        (pts_diag[3][0], pts_diag[3][1], 25, I, (44, 38, 78), (165, 140, 235), (255, 255, 255), 3),
-        (cx - R, cy, 31, A, (42, 68, 128), (120, 185, 255), (255, 255, 255), 3),
-        (cx, cy - R, 31, B, (88, 52, 138), (195, 145, 255), (255, 255, 255), 3),
-        (cx + R, cy, 31, C, (38, 92, 74), (110, 235, 180), (255, 255, 255), 3),
-        (cx, cy + R, 31, D, (125, 44, 62), (255, 125, 145), (255, 255, 255), 3),
-        (cx, cy, 37, E, (218, 178, 92), (255, 235, 175), (20, 20, 30), 4),
-    ]
-    for nx, ny, nr, nval, fc, bc, tc, sc in nodes:
-        draw_circle(nx, ny, nr, fc, bc)
-        draw_num(nx, ny, nval, tc, sc)
-
-    raw = b"".join(b"\x00" + bytes(buf[y * W * 3:(y + 1) * W * 3]) for y in range(H))
-
-    def chunk(tag: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-
-    ihdr = struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0)
-    png_bytes = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
-    return BufferedInputFile(png_bytes, filename=f"matrix_{m.get('date')}.png")
 class MatrixForm(StatesGroup):
     waiting_own_date = State()
     waiting_input = State()
@@ -538,13 +457,8 @@ async def process_own_date(message: types.Message, state: FSMContext):
             )
             cursor.execute("UPDATE users SET free_intro_used = 1 WHERE user_id = ?", (uid,))
             conn.commit()
-            try:
-                photo = render_matrix_image(m)
-                cap = f"🔢 Персональная Матрица ({bdate_str})\nХвост: {m.get('karmic_tail')} | Таланты: {m.get('talents_triad')}\nЛиния Любви и Денег: {m.get('love_money_line')}"
-                await bot.send_photo(uid, photo, caption=cap)
-            except Exception as img_err:
-                logging.error(f"Matrix image error: {img_err}")
-            await wait_msg.edit_text(f"✨ ТВОЙ ЭКСПРЕСС-ПОРТРЕТ ({bdate_str})\n\n{report}")
+            card = format_visual_card(m)
+            await wait_msg.edit_text(f"{card}✨ ТВОЙ ЭКСПРЕСС-ПОРТРЕТ ({bdate_str})\n\n{report}")
         except Exception as e:
             await wait_msg.edit_text(f"✅ Дата {bdate_str} сохранена! (Сбой сети: {e})")
     else:
@@ -644,7 +558,7 @@ async def ensure_birth_date(message: types.Message, state: FSMContext, user_id: 
     return parsed
 
 
-async def run_paid_report(message: types.Message, state: FSMContext, title: str, prompt_task: str, math_txt: str, user_id: int | None = None, max_chars: int = 1900):
+async def run_paid_report(message: types.Message, state: FSMContext, title: str, prompt_task: str, math_txt: str, user_id: int | None = None, max_chars: int = 1900, prefix_card: str = ""):
     uid = user_id or message.from_user.id
     if not spend_balance(uid):
         await message.answer("🌙 На балансе 0 разборов. Выбери подходящий пакет ниже 👇", reply_markup=buy_keyboard())
@@ -652,7 +566,7 @@ async def run_paid_report(message: types.Message, state: FSMContext, title: str,
     wait_msg = await message.answer(f"🕯 Формирую отчёт «{title}» по точным цифрам...")
     try:
         report = await generate_ai_report(prompt_task, math_txt, max_chars=max_chars)
-        full_text = f"{title}\n\n{report}"
+        full_text = f"{prefix_card}{title}\n\n{report}"
         save_followup_state(uid, full_text, 2, update_ts=True)
         hint = "\n\n💡 К этому разбору доступны 2 уточняющих вопроса в течение 3 дней — кнопка останется активной под этим сообщением."
         await wait_msg.edit_text(f"{full_text}{hint}", reply_markup=followup_keyboard(2))
@@ -709,7 +623,7 @@ async def menu_personality(message: types.Message, state: FSMContext):
     )
     await message.answer(
         f"🧬 Полный код личности для твоей даты {bdate}\n\n"
-        "Всё о тебе в одном структурированном посте: персональная схема Матрицы, характер, кармический хвост, родовые программы, Квадрат Пифагора и карта ресурса по 7 чакрам (+ 2 уточняющих вопроса).\n\n"
+        "Всё о тебе в одном структурированном посте: схема Матрицы, характер, кармический хвост, родовые программы, Квадрат Пифагора и карта ресурса по 7 чакрам (+ 2 уточняющих вопроса).\n\n"
         "Запускаем расчёт? 👇",
         reply_markup=kb,
     )
@@ -819,6 +733,8 @@ async def start_new_free_question(message: types.Message, state: FSMContext, uid
         "Напиши свою жизненную ситуацию одним сообщением. Если в вопросе участвует другой человек или дата события — впиши их прямо в текст 👇",
         reply_markup=cancel_keyboard(),
     )
+
+
 @dp.callback_query(F.data == "new_free_q")
 async def cb_new_free_q(callback: types.CallbackQuery, state: FSMContext):
     await callback.answer()
@@ -840,13 +756,7 @@ async def handle_sub_menu(callback: types.CallbackQuery, state: FSMContext):
         await callback.message.delete()
         m = calc_matrix(*p_own)
         task = "Разбери всё о человеке в одном посте (В плюсе / В минусе / Что делать): 1) Характер и точка комфорта; 2) Кармический хвост и Родовые углы; 3) Квадрат Пифагора; 4) Где тело копит стресс по 7 чакрам."
-        try:
-            photo = render_matrix_image(m)
-            cap = f"🔢 Персональная Матрица ({m.get('date')})\nХвост: {m.get('karmic_tail')} | Таланты: {m.get('talents_triad')}\nЛиния Любви и Денег: {m.get('love_money_line')}"
-            await bot.send_photo(uid, photo, caption=cap)
-        except Exception as img_err:
-            logging.error(f"Matrix image error: {img_err}")
-        await run_paid_report(callback.message, state, f"🧬 ПОЛНЫЙ КОД ЛИЧНОСТИ ({m.get('date')})", task, format_matrix_summary(m), user_id=uid, max_chars=2300)
+        await run_paid_report(callback.message, state, f"🧬 ПОЛНЫЙ КОД ЛИЧНОСТИ ({m.get('date')})", task, format_matrix_summary(m), user_id=uid, max_chars=2300, prefix_card=format_visual_card(m))
         return
 
     if sub in ("sub_love_blocks", "sub_fc_month", "sub_fc_year"):
@@ -926,6 +836,8 @@ async def cb_money_target(callback: types.CallbackQuery, state: FSMContext):
         await state.update_data(input_mode=sub)
         await state.set_state(MatrixForm.waiting_input)
         await callback.message.edit_text("✍️ Введи дату рождения человека в формате ДД.ММ.ГГГГ 👇", reply_markup=cancel_keyboard())
+
+
 @dp.message(MatrixForm.waiting_input, ~F.text.in_(MENU_BUTTONS))
 async def process_waiting_input(message: types.Message, state: FSMContext):
     uid = message.from_user.id
@@ -1012,6 +924,8 @@ async def process_waiting_input(message: types.Message, state: FSMContext):
     else:
         task = "Разбери отношения родителя и ребёнка по фактам (В плюсе / В минусе / Что делать): 1) В чём похожи и где сталкиваетесь; 2) Чего нельзя делать в общении; 3) Как выстроить доверие."
         await run_paid_report(message, state, f"🤝 ОБЩИЙ ЯЗЫК ({m1.get('date')} + {m2.get('date')})", task, math_txt, user_id=uid)
+
+
 @dp.callback_query(F.data == "ask_followup")
 async def cb_ask_followup(callback: types.CallbackQuery, state: FSMContext):
     await callback.answer()
@@ -1062,6 +976,8 @@ async def process_followup_q(message: types.Message, state: FSMContext):
         await wait_msg.edit_text(f"💬 ОТВЕТ ПО РАЗБОРУ:\n\n{ans}", reply_markup=followup_keyboard(new_left))
     except Exception as e:
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй отправить вопрос ещё раз.")
+
+
 @dp.message(F.text == "/stats")
 async def bot_stats(message: types.Message):
     if message.from_user.id not in ADMIN_IDS:

@@ -28,7 +28,7 @@ DREAMCATCHERS_URL = os.getenv("DREAMCATCHERS_CHANNEL_URL", "https://" + "vetkasn
 TARO_BOT_URL = "https://" + "t." + "me/taro_snov_bot"
 SELF_BOT_URL = "https://" + "t." + "me/matrix_kod_ai_bot"
 
-ADMIN_IDS = {610828745, 1273001338, 400463365}
+ADMIN_IDS = {610828745, 1273001338, 400463365, 1976688087}
 
 session = AiohttpSession(timeout=25)
 bot = Bot(token=BOT_TOKEN, session=session)

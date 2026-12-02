@@ -6,7 +6,7 @@ import sqlite3
 from datetime import datetime
 from io import BytesIO
 from urllib.parse import quote
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.filters import CommandStart
@@ -170,8 +170,6 @@ def calc_matrix(d: int, mo: int, y: int) -> dict:
         "octa_str": ", ".join(f"{k}л:{v}" for k, v in zip(octa_keys, octa_vals)),
         "pyth": calc_pythagoras(d, mo, y),
     }
-
-
 def calc_compatibility(m1: dict, m2: dict) -> dict:
     cA, cB = r22(m1.get("A") + m2.get("A")), r22(m1.get("B") + m2.get("B"))
     cC, cD = r22(m1.get("C") + m2.get("C")), r22(m1.get("D") + m2.get("D"))
@@ -195,18 +193,12 @@ def format_matrix_summary(m: dict) -> str:
         f"• Карта здоровья (7 чакр):\n{chakras_txt}\n"
         f"• Квадрат Пифагора: Число пути = {pyth.get('life_path')} | Ячейки: {p_cells}"
     )
-    
+
+
 def render_matrix_image(m: dict) -> BufferedInputFile:
     W, H = 800, 860
     img = Image.new("RGB", (W, H), (16, 18, 32))
     draw = ImageDraw.Draw(img)
-
-    try:
-        font_lg = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 28)
-        font_md = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 20)
-        font_sm = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 16)
-    except Exception:
-        font_lg = font_md = font_sm = ImageFont.load_default()
 
     cx, cy = 400, 415
     R = 265
@@ -226,48 +218,33 @@ def render_matrix_image(m: dict) -> BufferedInputFile:
     def draw_node(x: int, y: int, r: int, val: int, fill_c: tuple, border_c: tuple, txt_c: tuple = (255, 255, 255)):
         draw.ellipse((x - r, y - r, x + r, y + r), fill=fill_c, outline=border_c, width=3)
         s = str(val)
-        bbox = draw.textbbox((0, 0), s, font=font_lg if r >= 32 else font_md)
-        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-        draw.text((x - tw // 2, y - th // 2 - 2), s, fill=txt_c, font=font_lg if r >= 32 else font_md)
+        draw.text((x - len(s) * 4, y - 6), s, fill=txt_c)
 
     A, B, C, D, E = m.get("A"), m.get("B"), m.get("C"), m.get("D"), m.get("E")
     F, G, H, I = m.get("F"), m.get("G"), m.get("H"), m.get("I")
 
-    # Внутренние точки (вход в таланты, любовь и деньги)
     draw_node(cx - R // 2, cy, 22, r22(A + E), (32, 38, 68), (130, 150, 220))
     draw_node(cx, cy - R // 2, 22, r22(B + E), (32, 38, 68), (130, 150, 220))
     draw_node(cx + R // 2, cy, 22, r22(C + E), (38, 58, 52), (110, 210, 160))
     draw_node(cx, cy + R // 2, 22, r22(D + E), (68, 34, 52), (225, 115, 155))
 
-    # 4 родовых угла (диагональ)
     for (px, py), val in zip(pts_diag, [F, G, H, I]):
         draw_node(px, py, 28, val, (44, 38, 78), (165, 140, 235))
 
-    # 4 главных угла + Центр
     draw_node(cx - R, cy, 34, A, (42, 68, 128), (120, 185, 255))
     draw_node(cx, cy - R, 34, B, (88, 52, 138), (195, 145, 255))
     draw_node(cx + R, cy, 34, C, (38, 92, 74), (110, 235, 180))
     draw_node(cx, cy + R, 34, D, (125, 44, 62), (255, 125, 145))
     draw_node(cx, cy, 40, E, (218, 178, 92), (255, 235, 175), txt_c=(20, 20, 30))
 
-    # Заголовок и нижняя сводка
-    title = f"МАТРИЦА СУДЬБЫ  •  {m.get('date')}"
-    tb = draw.textbbox((0, 0), title, font=font_lg)
-    draw.text(((W - (tb[2] - tb[0])) // 2, 26), title, fill=(242, 212, 138), font=font_lg)
-
-    footer1 = f"Кармический хвост: {m.get('karmic_tail')}   |   Триада талантов: {m.get('talents_triad')}"
-    f1b = draw.textbbox((0, 0), footer1, font=font_sm)
-    draw.text(((W - (f1b[2] - f1b[0])) // 2, 750), footer1, fill=(215, 220, 240), font=font_sm)
-
-    footer2 = f"Линия Любви и Денег: {m.get('love_money_line')}   •   @matrix_kod_ai_bot"
-    f2b = draw.textbbox((0, 0), footer2, font=font_sm)
-    draw.text(((W - (f2b[2] - f2b[0])) // 2, 785), footer2, fill=(160, 170, 205), font=font_sm)
+    draw.text((290, 28), f"MATRIX OF DESTINY  *  {m.get('date')}", fill=(242, 212, 138))
+    draw.text((220, 755), f"Karmic tail: {m.get('karmic_tail')}   |   Talents: {m.get('talents_triad')}", fill=(215, 220, 240))
+    draw.text((220, 785), f"Love & Money: {m.get('love_money_line')}   *   @matrix_kod_ai_bot", fill=(160, 170, 205))
 
     bio = BytesIO()
     img.save(bio, format="PNG")
     bio.seek(0)
     return BufferedInputFile(bio.getvalue(), filename=f"matrix_{m.get('date')}.png")
-
 class MatrixForm(StatesGroup):
     waiting_own_date = State()
     waiting_input = State()
@@ -521,8 +498,11 @@ async def process_own_date(message: types.Message, state: FSMContext):
             )
             cursor.execute("UPDATE users SET free_intro_used = 1 WHERE user_id = ?", (uid,))
             conn.commit()
-            photo = render_matrix_image(m)
-            await message.answer_photo(photo, caption=f"🔢 Персональная Матрица судьбы для {bdate_str}")
+            try:
+                photo = render_matrix_image(m)
+                await message.answer_photo(photo, caption=f"🔢 Персональная Матрица судьбы для {bdate_str}")
+            except Exception as img_err:
+                logging.error(f"Matrix image error: {img_err}")
             await wait_msg.edit_text(f"✨ ТВОЙ ЭКСПРЕСС-ПОРТРЕТ ({bdate_str})\n\n{report}")
         except Exception as e:
             await wait_msg.edit_text(f"✅ Дата {bdate_str} сохранена! (Сбой сети: {e})")
@@ -607,8 +587,6 @@ async def show_taro_promo(message: types.Message, state: FSMContext):
         "В нашем втором боте работают мгновенные расклады Таро и двухшаговое толкование снов (1-й сон бесплатно) 👇",
         reply_markup=kb,
     )
-
-
 async def ensure_birth_date(message: types.Message, state: FSMContext, user_id: int | None = None) -> tuple[int, int, int] | None:
     uid = user_id or message.from_user.id
     cursor.execute(
@@ -640,6 +618,8 @@ async def run_paid_report(message: types.Message, state: FSMContext, title: str,
     except Exception as e:
         refund_balance(uid)
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), разбор возвращён на баланс.")
+
+
 @dp.message(F.text == "🎁 Код дня (Бесплатно • 1 раз в день)")
 async def daily_code(message: types.Message, state: FSMContext):
     await state.clear()
@@ -688,7 +668,7 @@ async def menu_personality(message: types.Message, state: FSMContext):
     )
     await message.answer(
         f"🧬 Полный код личности для твоей даты {bdate}\n\n"
-        "Всё о тебе в одном структурированном посте: характер, кармический хвост, родовые программы, Квадрат Пифагора и карта ресурса по 7 чакрам (+ 2 уточняющих вопроса).\n\n"
+        "Всё о тебе в одном структурированном посте: персональная схема Матрицы, характер, кармический хвост, родовые программы, Квадрат Пифагора и карта ресурса по 7 чакрам (+ 2 уточняющих вопроса).\n\n"
         "Запускаем расчёт? 👇",
         reply_markup=kb,
     )
@@ -710,8 +690,6 @@ async def menu_love(message: types.Message, state: FSMContext):
         ]
     )
     await message.answer("💑 Раздел «Любовь и Пара» — выбери нужный разбор 👇", reply_markup=kb)
-
-
 @dp.message(F.text == "💰 Деньги и Карьера")
 async def menu_money(message: types.Message, state: FSMContext):
     await state.clear()
@@ -763,6 +741,8 @@ async def menu_family(message: types.Message, state: FSMContext):
         ]
     )
     await message.answer("👨‍👩‍👧 Раздел «Дети и Семья» — выбери задачу 👇", reply_markup=kb)
+
+
 @dp.message(F.text == "✍️ Свой вопрос")
 async def menu_free_question(message: types.Message, state: FSMContext):
     await state.clear()
@@ -798,8 +778,6 @@ async def start_new_free_question(message: types.Message, state: FSMContext, uid
         "Напиши свою жизненную ситуацию одним сообщением. Если в вопросе участвует другой человек или дата события — впиши их прямо в текст 👇",
         reply_markup=cancel_keyboard(),
     )
-
-
 @dp.callback_query(F.data == "new_free_q")
 async def cb_new_free_q(callback: types.CallbackQuery, state: FSMContext):
     await callback.answer()
@@ -821,8 +799,11 @@ async def handle_sub_menu(callback: types.CallbackQuery, state: FSMContext):
         await callback.message.delete()
         m = calc_matrix(*p_own)
         task = "Разбери всё о человеке в одном посте (В плюсе / В минусе / Что делать): 1) Характер и точка комфорта; 2) Кармический хвост и Родовые углы; 3) Квадрат Пифагора; 4) Где тело копит стресс по 7 чакрам."
-        photo = render_matrix_image(m)
-        await callback.message.answer_photo(photo, caption=f"🔢 Персональная Матрица судьбы ({m.get('date')})")
+        try:
+            photo = render_matrix_image(m)
+            await callback.message.answer_photo(photo, caption=f"🔢 Персональная Матрица судьбы ({m.get('date')})")
+        except Exception as img_err:
+            logging.error(f"Matrix image error: {img_err}")
         await run_paid_report(callback.message, state, f"🧬 ПОЛНЫЙ КОД ЛИЧНОСТИ ({m.get('date')})", task, format_matrix_summary(m), user_id=uid, max_chars=2300)
         return
 
@@ -1097,4 +1078,3 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
-

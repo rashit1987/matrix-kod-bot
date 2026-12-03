@@ -28,7 +28,7 @@ VSEGPT_API_KEY = os.getenv("VSEGPT_API_KEY", "").strip()
 DREAMCATCHERS_URL = os.getenv("DREAMCATCHERS_CHANNEL_URL", "https://" + "vetkasnov." + "ru").strip()
 TARO_BOT_URL = "https://" + "t." + "me/taro_snov_bot"
 SELF_BOT_URL = "https://" + "t." + "me/matrix_kod_ai_bot"
-PSY_BOT_URL = os.getenv("PSY_BOT_URL", "").strip()
+PSY_BOT_URL = "https://" + "t." + "me/teply_drug_ai_bot"
 
 ADMIN_IDS = {610828745, 1273001338, 400463365, 1976688087}
 
@@ -752,20 +752,11 @@ def buy_keyboard():
 
 
 def ecosystem_keyboard():
-    rows = [
-        [InlineKeyboardButton(text="🔮 Таро и Сны с ИИ (расклады и сны)", url=TARO_BOT_URL)],
-        [InlineKeyboardButton(text="🕸 Авторские ловцы снов (мастерская)", url=DREAMCATCHERS_URL)],
-    ]
-    if PSY_BOT_URL:
-        rows.insert(1, [InlineKeyboardButton(text="🤍 Тёплый друг (ИИ-поддержка 24/7)", url=PSY_BOT_URL)])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-def gender_keyboard():
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="👩 Женский", callback_data="set_gender_female"), InlineKeyboardButton(text="👨 Мужской", callback_data="set_gender_male")],
-            [InlineKeyboardButton(text="⏭ Пропустить", callback_data="set_gender_skip")],
+            [InlineKeyboardButton(text="🔮 Таро и Сны с ИИ (расклады и сны)", url=TARO_BOT_URL)],
+            [InlineKeyboardButton(text="🤍 Тёплый друг (ИИ-поддержка 24/7)", url=PSY_BOT_URL)],
+            [InlineKeyboardButton(text="🕸 Авторские ловцы снов (мастерская)", url=DREAMCATCHERS_URL)],
         ]
     )
 
@@ -1400,19 +1391,14 @@ async def menu_trio(message: types.Message, state: FSMContext):
     cost_tag = "Безлимит" if uid in ADMIN_IDS else f"1 разбор (баланс: {bal})"
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="⚡ Краткий обзор: Семья / родня", callback_data="trio_short_family")],
-            [InlineKeyboardButton(text="📊 Полный разбор: Семья / родня", callback_data="trio_deep_family")],
-            [InlineKeyboardButton(text="⚡ Краткий обзор: Друзья / коллектив", callback_data="trio_short_friends")],
-            [InlineKeyboardButton(text="📊 Полный разбор: Друзья / коллектив", callback_data="trio_deep_friends")],
-            [InlineKeyboardButton(text="⚡ Краткий обзор: Бизнес-команда (3)", callback_data="trio_short_biz3")],
-            [InlineKeyboardButton(text="📊 Полный разбор: Бизнес-команда (3)", callback_data="trio_deep_biz3")],
+            [InlineKeyboardButton(text=f"👨‍👩‍👧‍👦 Семья / родня — {cost_tag}", callback_data="trio_deep_family")],
+            [InlineKeyboardButton(text=f"🤝 Друзья / коллектив — {cost_tag}", callback_data="trio_deep_friends")],
             [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
         ]
     )
     await message.answer(
         f"🔺 ТРЕУГОЛЬНИК (ЕДИНЫЙ ПОТОК 1 + 1 + 1 • {cost_tag})\n\n"
-        "• ⚡ Краткий обзор — общая картина динамики и баланса;\n"
-        "• 📊 Полный разбор — детальный анализ ролей каждого по отдельным энергиям, скрытых коалиций и «Точки стопа» (+ 2 вопроса) 👇",
+        "Глубокий анализ ролей каждого по отдельным энергиям, скрытых коалиций, баланса сил и «Точки стопа» (+ 2 вопроса). Выбери формат 👇",
         reply_markup=kb,
     )
 
@@ -1519,14 +1505,12 @@ async def menu_biz(message: types.Message, state: FSMContext):
     cost_tag = "Безлимит" if uid in ADMIN_IDS else f"1 разбор (баланс: {bal})"
     rows = []
     if parse_date_str(bdate):
-        rows.append([InlineKeyboardButton(text=f"⚡ Краткий обзор ({bdate}) — {cost_tag}", callback_data="biz_own_short")])
-        rows.append([InlineKeyboardButton(text=f"📊 Расширенный разбор ({bdate}) — {cost_tag}", callback_data="biz_own_deep")])
-    rows.append([InlineKeyboardButton(text=f"📅 Для другой даты (расширенный) — {cost_tag}", callback_data="biz_other")])
+        rows.append([InlineKeyboardButton(text=f"💼 Мой деловой разбор ({bdate}) — {cost_tag}", callback_data="biz_own_deep")])
+    rows.append([InlineKeyboardButton(text=f"📅 Для другой даты — {cost_tag}", callback_data="biz_other")])
     rows.append([InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")])
     await message.answer(
         "💼 БИЗНЕС И ДЕЛО (ФРИЛАНС, РЕМЕСЛО, НАЙМ И СВОЁ ДЕЛО)\n\n"
-        "• ⚡ Краткий обзор — общая картина формата работы и ниш;\n"
-        "• 📊 Расширенный разбор — глубокий анализ по каждой отдельной энергии матрицы + 2 вопроса 👇",
+        "Глубокий анализ по каждой отдельной энергии матрицы: идеальный формат работы, переговоры, упаковка, ниши дохода, денежные утечки и границы (+ 2 вопроса) 👇",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
 
@@ -1689,6 +1673,7 @@ async def run_shadow(target_msg: types.Message, uid: int, date_str: str):
     except Exception as e:
         refund_balance(uid)
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), разбор возвращён на баланс.")
+        
 @dp.message(F.text == "🧸 Ребёнок / Подросток")
 async def menu_child(message: types.Message, state: FSMContext):
     await state.clear()
@@ -1700,16 +1685,14 @@ async def menu_child(message: types.Message, state: FSMContext):
     cost_tag = "Безлимит" if uid in ADMIN_IDS else f"1 разбор (баланс: {bal})"
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text=f"⚡ Краткий (Для родителей) — {cost_tag}", callback_data="child_short_parent")],
-            [InlineKeyboardButton(text=f"📊 Полный (Для родителей) — {cost_tag}", callback_data="child_deep_parent")],
-            [InlineKeyboardButton(text=f"⚡ Краткий (Для подростка) — {cost_tag}", callback_data="child_short_self")],
-            [InlineKeyboardButton(text=f"📊 Полный (Для подростка) — {cost_tag}", callback_data="child_deep_self")],
+            [InlineKeyboardButton(text=f"👨‍👩‍👧 Для родителей — {cost_tag}", callback_data="child_deep_parent")],
+            [InlineKeyboardButton(text=f"🎧 Для самого подростка — {cost_tag}", callback_data="child_deep_self")],
             [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
         ]
     )
     await message.answer(
         "🧸 МАТРИЦА РЕБЁНКА И ПОДРОСТКА\n\n"
-        "Бережный разбор без взрослого хардкора: характер, учёба и кружки без крика, запас энергии, переезд/смена школы и защита границ (+ 2 вопроса). Выбери формат 👇",
+        "Бережный глубокий разбор без взрослого хардкора: характер, учёба и кружки без крика, запас энергии, переезд/смена школы и защита границ (+ 2 вопроса). Выбери адресата 👇",
         reply_markup=kb,
     )
 

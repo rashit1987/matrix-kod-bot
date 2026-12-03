@@ -1137,29 +1137,27 @@ async def cb_unlock_personal_full(callback: types.CallbackQuery):
     conn.commit()
     await deliver_personal_stage(callback.message, uid, bdate, stage=1, is_free_intro=False, refund_on_fail=True)
 
-
 @dp.message(F.text == "🧬 Личный разбор (6 пунктов)")
 async def menu_personal(message: types.Message, state: FSMContext):
     await state.clear()
     uid = message.from_user.id
-    bdate, _, bal, _, _, _, _ = get_user_row(uid)
+    bdate, _, bal, _, active_date, _, _ = get_user_row(uid)
     if not parse_date_str(bdate):
         await message.answer("📅 Сначала напиши свою дату рождения в формате ДД.ММ.ГГГГ 👇", reply_markup=cancel_keyboard())
         await state.set_state(MatrixForm.waiting_own_date)
         return
     cost_tag = "Безлимит" if uid in ADMIN_IDS else f"1 разбор (баланс: {bal})"
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=f"✅ Мой разбор ({bdate}) — {cost_tag}", callback_data="unlock_personal_full")],
-            [InlineKeyboardButton(text=f"📅 Разобрать другого человека — {cost_tag}", callback_data="ask_other_date")],
-            [InlineKeyboardButton(text="✏️ Ошибка в дате? Изменить мою дату", callback_data="change_own_date")],
-            [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
-        ]
-    )
+    rows = []
+    if parse_date_str(active_date):
+        rows.append([InlineKeyboardButton(text=f"▶️ Продолжить активный разбор ({active_date}) — бесплатно", callback_data="show_stages_toc")])
+    rows.append([InlineKeyboardButton(text=f"🆕 Новый личный разбор ({bdate}) — {cost_tag}", callback_data="unlock_personal_full")])
+    rows.append([InlineKeyboardButton(text=f"📅 Разобрать другого человека — {cost_tag}", callback_data="ask_other_date")])
+    rows.append([InlineKeyboardButton(text="✏️ Ошибка в дате? Изменить мою дату", callback_data="change_own_date")])
+    rows.append([InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")])
     await message.answer(
         f"🧬 ЛИЧНЫЙ РАЗБОР (6 ПУНКТОВ + КВАДРАТ ПИФАГОРА)\n\n"
         "Внутри: отдых и хобби, таланты и стиль за рулём, скрытые привычки, дело по душе и границы, 7 чакр и темперамент, переезд и прогноз на год + 2 уточняющих вопроса 👇",
-        reply_markup=kb,
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
 
 
@@ -1172,6 +1170,8 @@ async def cb_next_stage(callback: types.CallbackQuery):
     target_date = active_date or bdate
     if parse_date_str(target_date):
         await deliver_personal_stage(callback.message, uid, target_date, stage=stage, is_free_intro=False, refund_on_fail=False)
+
+
 @dp.callback_query(F.data == "ask_other_date")
 async def cb_ask_other_date(callback: types.CallbackQuery, state: FSMContext):
     await callback.answer()
@@ -1225,31 +1225,34 @@ async def menu_pair(message: types.Message, state: FSMContext):
     await state.clear()
     uid = message.from_user.id
     _, _, bal, _, _, _, _ = get_user_row(uid)
-    if uid not in ADMIN_IDS and bal <= 0:
+    active_p = get_active_pair(uid)
+    if uid not in ADMIN_IDS and bal <= 0 and not active_p:
         await message.answer("🌙 На балансе 0 разборов. Выбери пакет ниже 👇", reply_markup=buy_keyboard())
         return
     cost_tag = "Безлимит" if uid in ADMIN_IDS else f"1 разбор (баланс: {bal})"
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="❤️ Любовь и семья", callback_data="pmode_love")],
-            [InlineKeyboardButton(text="💼 Дело и партнёрство (мастер + реализатор)", callback_data="pmode_biz")],
-            [InlineKeyboardButton(text="🔥 Супруги в общем деле (2 в 1)", callback_data="pmode_couple_biz")],
-            [InlineKeyboardButton(text="🤝 Друзья и родня (мать/дочь, сёстры)", callback_data="pmode_friends")],
-            [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
-        ]
-    )
+    rows = []
+    if active_p:
+        rows.append([InlineKeyboardButton(text=f"▶️ Продолжить активный разбор ({active_p['p1']} + {active_p['p2']}) — бесплатно", callback_data="show_pair_toc")])
+    rows.append([InlineKeyboardButton(text=f"❤️ Супруги / любовники — {cost_tag}", callback_data="pmode_love")])
+    rows.append([InlineKeyboardButton(text=f"🤝 Друзья / родственники — {cost_tag}", callback_data="pmode_friends")])
+    rows.append([InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")])
     await message.answer(
         f"👥 РАЗБОР ПАРЫ (6 ЭТАПОВ + 2 ВОПРОСА • {cost_tag})\n\n"
-        "Разбираем каждого отдельно и переплетение в общей карте пары (плюсы, минусы, быт, деньги и интим). Выбери связку 👇",
-        reply_markup=kb,
+        "Разбираем каждого отдельно и переплетение в общей карте пары (плюсы, минусы, быт, деньги и личное). Выбери связку 👇",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
 
 
 @dp.callback_query(F.data.startswith("pmode_"))
 async def cb_pair_mode(callback: types.CallbackQuery, state: FSMContext):
     await callback.answer()
+    uid = callback.from_user.id
+    _, _, bal, _, _, _, _ = get_user_row(uid)
+    if uid not in ADMIN_IDS and bal <= 0:
+        await callback.message.answer("🌙 На балансе 0 разборов. Выбери пакет ниже 👇", reply_markup=buy_keyboard())
+        return
     mode = callback.data.replace("pmode_", "")
-    bdate, _, _, _, _, _, _ = get_user_row(callback.from_user.id)
+    bdate, _, _, _, _, _, _ = get_user_row(uid)
     await state.update_data(pair_mode=mode)
     if parse_date_str(bdate):
         kb = InlineKeyboardMarkup(
@@ -1301,6 +1304,8 @@ async def process_pair_p1(message: types.Message, state: FSMContext):
         ]
     )
     await message.answer(f"👤 Укажи пол для Человека 1 ({d1_str}) 👇", reply_markup=kb)
+
+
 @dp.callback_query(F.data.startswith("pg1_"))
 async def cb_pair_g1(callback: types.CallbackQuery, state: FSMContext):
     await callback.answer()
@@ -1367,7 +1372,7 @@ async def cb_go_pair_run(callback: types.CallbackQuery, state: FSMContext):
     mode = data.get("pair_mode", "love")
     g1, g2 = data.get("g1", ""), data.get("g2", "")
     await state.clear()
-    await state.update_data(pair_p1=p1_str, pair_p2=p2_str, pair_mode=mode, pair_g1=g1, pair_g2=g2)
+    save_active_pair(uid, p1_str, p2_str, mode, g1, g2)
     await deliver_pair_stage(callback.message, uid, p1_str, p2_str, mode, stage=1, g1=g1, g2=g2, refund_on_fail=True)
 
 
@@ -1380,7 +1385,7 @@ async def deliver_pair_stage(target_msg: types.Message, uid: int, p1_str: str, p
         pdata = calculate_pair_matrix(parsed1, parsed2)
         raw_text = await generate_pair_stage(pdata, mode, stage, g1=g1, g2=g2)
         header = f"👥 РАЗБОР ПАРЫ ({p1_str} + {p2_str}) • {PAIR_STAGE_NAMES[stage].upper()} ({stage}/6)\n\n"
-        clean_body = header + raw_text
+        clean_body = header + raw_text + SAVE_HINT
         if stage == 1:
             save_followup_state(uid, clean_body, 2, update_ts=True)
         else:
@@ -1410,29 +1415,28 @@ async def deliver_pair_stage(target_msg: types.Message, uid: int, p1_str: str, p
 
 
 @dp.callback_query(F.data == "show_pair_toc")
-async def cb_show_pair_toc(callback: types.CallbackQuery, state: FSMContext):
+async def cb_show_pair_toc(callback: types.CallbackQuery):
     await callback.answer()
-    data = await state.get_data()
-    p1_str, p2_str = data.get("pair_p1", ""), data.get("pair_p2", "")
-    if not p1_str or not p2_str:
-        await callback.message.answer("⏳ Данные текущей пары устарели. Нажми «👥 Разбор пары (2 даты)» в меню 👇")
+    ap = get_active_pair(callback.from_user.id)
+    if not ap:
+        await callback.message.answer("⏳ Активный разбор пары не найден. Нажми «👥 Разбор пары (2 даты)» в меню 👇")
         return
     rows = [[InlineKeyboardButton(text=f"📖 {PAIR_STAGE_NAMES[i]}", callback_data=f"pstage_{i}")] for i in range(1, 7)]
-    await callback.message.answer(f"📋 Этапы разбора пары ({p1_str} + {p2_str}) 👇", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+    await callback.message.answer(f"📋 Этапы оплаченного разбора пары ({ap['p1']} + {ap['p2']}) 👇", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 @dp.callback_query(F.data.startswith("pstage_"))
-async def cb_pair_next_stage(callback: types.CallbackQuery, state: FSMContext):
+async def cb_pair_next_stage(callback: types.CallbackQuery):
     await callback.answer()
     stage = int(callback.data.split("_")[1])
-    data = await state.get_data()
-    p1_str, p2_str = data.get("pair_p1", ""), data.get("pair_p2", "")
-    if not p1_str or not p2_str:
-        await callback.message.answer("⏳ Данные текущей пары устарели. Нажми «👥 Разбор пары (2 даты)» в меню 👇")
+    uid = callback.from_user.id
+    ap = get_active_pair(uid)
+    if not ap:
+        await callback.message.answer("⏳ Активный разбор пары не найден. Нажми «👥 Разбор пары (2 даты)» в меню 👇")
         return
     await deliver_pair_stage(
-        callback.message, callback.from_user.id, p1_str, p2_str,
-        data.get("pair_mode", "love"), stage=stage, g1=data.get("pair_g1", ""), g2=data.get("pair_g2", ""), refund_on_fail=False
+        callback.message, uid, ap["p1"], ap["p2"],
+        ap.get("mode", "love"), stage=stage, g1=ap.get("g1", ""), g2=ap.get("g2", ""), refund_on_fail=False
     )
 @dp.message(F.text == "🔺 Треугольник (1+1+1)")
 async def menu_trio(message: types.Message, state: FSMContext):
@@ -1445,19 +1449,14 @@ async def menu_trio(message: types.Message, state: FSMContext):
     cost_tag = "Безлимит" if uid in ADMIN_IDS else f"1 разбор (баланс: {bal})"
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="⚡ Краткий обзор: Семья / родня", callback_data="trio_short_family")],
-            [InlineKeyboardButton(text="📊 Полный разбор: Семья / родня", callback_data="trio_deep_family")],
-            [InlineKeyboardButton(text="⚡ Краткий обзор: Друзья / коллектив", callback_data="trio_short_friends")],
-            [InlineKeyboardButton(text="📊 Полный разбор: Друзья / коллектив", callback_data="trio_deep_friends")],
-            [InlineKeyboardButton(text="⚡ Краткий обзор: Бизнес-команда (3)", callback_data="trio_short_biz3")],
-            [InlineKeyboardButton(text="📊 Полный разбор: Бизнес-команда (3)", callback_data="trio_deep_biz3")],
+            [InlineKeyboardButton(text=f"👨‍👩‍👧‍👦 Семья / родня — {cost_tag}", callback_data="trio_deep_family")],
+            [InlineKeyboardButton(text=f"🤝 Друзья / коллектив — {cost_tag}", callback_data="trio_deep_friends")],
             [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
         ]
     )
     await message.answer(
         f"🔺 ТРЕУГОЛЬНИК (ЕДИНЫЙ ПОТОК 1 + 1 + 1 • {cost_tag})\n\n"
-        "• ⚡ Краткий обзор — общая картина динамики и баланса;\n"
-        "• 📊 Полный разбор — детальный анализ ролей каждого по отдельным энергиям, скрытых коалиций и «Точки стопа» (+ 2 вопроса) 👇",
+        "Глубокий анализ ролей каждого по отдельным энергиям, скрытых коалиций, баланса сил и «Точки стопа» (+ 2 вопроса). Выбери формат 👇",
         reply_markup=kb,
     )
 
@@ -1479,7 +1478,7 @@ async def process_trio_p1(message: types.Message, state: FSMContext):
         return
     await state.update_data(t1=f"{p[0]:02d}.{p[1]:02d}.{p[2]}")
     await state.set_state(MatrixForm.waiting_trio_p2)
-    await callback.message.answer("📅 Теперь введи дату Человека 2 (ДД.ММ.ГГГГ) 👇", reply_markup=cancel_keyboard())
+    await message.answer("📅 Теперь введи дату Человека 2 (ДД.ММ.ГГГГ) 👇", reply_markup=cancel_keyboard())
 
 
 @dp.message(MatrixForm.waiting_trio_p2, ~F.text.in_(MENU_BUTTONS))
@@ -1505,7 +1504,7 @@ async def process_trio_p3(message: types.Message, state: FSMContext):
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="✅ Всё верно, запускаем разбор", callback_data="go_trio_run")],
-            [InlineKeyboardButton(text="✏️ Ввести даты заново", callback_data=f"trio_{data.get('trio_depth', 'short')}_{data.get('trio_sc', 'family')}")],
+            [InlineKeyboardButton(text="✏️ Ввести даты заново", callback_data=f"trio_{data.get('trio_depth', 'deep')}_{data.get('trio_sc', 'family')}")],
             [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
         ]
     )
@@ -1539,8 +1538,7 @@ async def cb_go_trio_run(callback: types.CallbackQuery, state: FSMContext):
     try:
         tdata = calculate_trio_matrix(p1, p2, p3)
         ans = await generate_trio_report(tdata, sc, is_deep=is_deep, gender=gender, name=cname)
-        title = f"📊 ПОЛНЫЙ РАЗБОР ТРЕУГОЛЬНИКА ({t1_str} + {t2_str} + {t3_str})" if is_deep else f"🔺 ТРЕУГОЛЬНИК ({t1_str} + {t2_str} + {t3_str})"
-        full_rep = f"{title}\n\n{ans}"
+        full_rep = f"🔺 РАЗБОР ТРЕУГОЛЬНИКА ({t1_str} + {t2_str} + {t3_str})\n\n{ans}{SAVE_HINT}"
         save_followup_state(uid, full_rep, 2, update_ts=True)
         hint = "\n\n💡 Доступны 2 уточняющих вопроса в течение 3 дней — кнопка под сообщением."
         chunks = split_chunks(full_rep + hint, limit=3850)
@@ -1551,6 +1549,8 @@ async def cb_go_trio_run(callback: types.CallbackQuery, state: FSMContext):
     except Exception as e:
         refund_balance(uid)
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), разбор возвращён на баланс.")
+
+
 @dp.message(F.text == "💼 Бизнес и Дело")
 async def menu_biz(message: types.Message, state: FSMContext):
     await state.clear()
@@ -1562,14 +1562,12 @@ async def menu_biz(message: types.Message, state: FSMContext):
     cost_tag = "Безлимит" if uid in ADMIN_IDS else f"1 разбор (баланс: {bal})"
     rows = []
     if parse_date_str(bdate):
-        rows.append([InlineKeyboardButton(text=f"⚡ Краткий обзор ({bdate}) — {cost_tag}", callback_data="biz_own_short")])
-        rows.append([InlineKeyboardButton(text=f"📊 Расширенный разбор ({bdate}) — {cost_tag}", callback_data="biz_own_deep")])
-    rows.append([InlineKeyboardButton(text=f"📅 Для другой даты (расширенный) — {cost_tag}", callback_data="biz_other")])
+        rows.append([InlineKeyboardButton(text=f"💼 Мой деловой разбор ({bdate}) — {cost_tag}", callback_data="biz_own_deep")])
+    rows.append([InlineKeyboardButton(text=f"📅 Для другой даты — {cost_tag}", callback_data="biz_other")])
     rows.append([InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")])
     await message.answer(
         "💼 БИЗНЕС И ДЕЛО (ФРИЛАНС, РЕМЕСЛО, НАЙМ И СВОЁ ДЕЛО)\n\n"
-        "• ⚡ Краткий обзор — общая картина формата работы и ниш;\n"
-        "• 📊 Расширенный разбор — глубокий анализ по каждой отдельной энергии матрицы (переговоры, упаковка, денежные утечки, чек и границы) + 2 вопроса 👇",
+        "Глубокий анализ по каждой отдельной энергии матрицы (переговоры, упаковка, денежные утечки, чек и границы) + 2 вопроса 👇",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
 
@@ -1579,7 +1577,7 @@ async def cb_biz_own(callback: types.CallbackQuery):
     await callback.answer()
     bdate, _, _, _, _, _, _ = get_user_row(callback.from_user.id)
     if parse_date_str(bdate):
-        await run_biz(callback.message, callback.from_user.id, bdate, is_deep=(callback.data == "biz_own_deep"))
+        await run_biz(callback.message, callback.from_user.id, bdate, is_deep=True)
 
 
 @dp.callback_query(F.data == "biz_other")
@@ -1617,7 +1615,7 @@ async def cb_go_biz_other(callback: types.CallbackQuery, state: FSMContext):
         await run_biz(callback.message, callback.from_user.id, d_str, is_deep=True)
 
 
-async def run_biz(target_msg: types.Message, uid: int, date_str: str, is_deep: bool = False):
+async def run_biz(target_msg: types.Message, uid: int, date_str: str, is_deep: bool = True):
     p = parse_date_str(date_str)
     if not p:
         return
@@ -1629,9 +1627,8 @@ async def run_biz(target_msg: types.Message, uid: int, date_str: str, is_deep: b
     wait_msg = await target_msg.answer(f"💼 Готовлю деловой разбор для {date_str}...")
     try:
         m = calculate_matrix_verified(*p)
-        ans = await generate_biz_report(m, is_deep=is_deep, gender=(gender if is_own else ""), name=(cname if is_own else ""))
-        title = f"📊 РАСШИРЕННЫЙ ДЕЛОВОЙ РАЗБОР ({date_str})" if is_deep else f"💼 БИЗНЕС И ДЕЛО ({date_str})"
-        full_rep = f"{title}\n\n{ans}"
+        ans = await generate_biz_report(m, is_deep=True, gender=(gender if is_own else ""), name=(cname if is_own else ""))
+        full_rep = f"💼 ДЕЛОВОЙ РАЗБОР ({date_str})\n\n{ans}{SAVE_HINT}"
         save_followup_state(uid, full_rep, 2, update_ts=True)
         hint = "\n\n💡 Доступны 2 уточняющих вопроса в течение 3 дней — кнопка под сообщением."
         chunks = split_chunks(full_rep + hint, limit=3850)
@@ -1642,8 +1639,6 @@ async def run_biz(target_msg: types.Message, uid: int, date_str: str, is_deep: b
     except Exception as e:
         refund_balance(uid)
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), разбор возвращён на баланс.")
-
-
 @dp.message(F.text == "🌑 Теневой разбор")
 async def menu_shadow(message: types.Message, state: FSMContext):
     await state.clear()
@@ -1721,7 +1716,7 @@ async def run_shadow(target_msg: types.Message, uid: int, date_str: str):
     try:
         m = calculate_matrix_verified(*p)
         ans = await generate_shadow_report(m, gender=gender, name=cname, is_own=is_own)
-        full_rep = f"🌑 ТЕНЕВОЙ РАЗБОР ({date_str})\n\n{ans}"
+        full_rep = f"🌑 ТЕНЕВОЙ РАЗБОР ({date_str})\n\n{ans}{SAVE_HINT}"
         save_followup_state(uid, full_rep, 2, update_ts=True)
         hint = "\n\n💡 Доступны 2 уточняющих вопроса в течение 3 дней — кнопка под сообщением."
         chunks = split_chunks(full_rep + hint, limit=3850)
@@ -1743,16 +1738,14 @@ async def menu_child(message: types.Message, state: FSMContext):
     cost_tag = "Безлимит" if uid in ADMIN_IDS else f"1 разбор (баланс: {bal})"
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text=f"⚡ Краткий (Для родителей) — {cost_tag}", callback_data="child_short_parent")],
-            [InlineKeyboardButton(text=f"📊 Полный (Для родителей) — {cost_tag}", callback_data="child_deep_parent")],
-            [InlineKeyboardButton(text=f"⚡ Краткий (Для подростка) — {cost_tag}", callback_data="child_short_self")],
-            [InlineKeyboardButton(text=f"📊 Полный (Для подростка) — {cost_tag}", callback_data="child_deep_self")],
+            [InlineKeyboardButton(text=f"👨‍👩‍👧 Для родителей — {cost_tag}", callback_data="child_deep_parent")],
+            [InlineKeyboardButton(text=f"🎧 Для самого подростка — {cost_tag}", callback_data="child_deep_self")],
             [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
         ]
     )
     await message.answer(
         "🧸 МАТРИЦА РЕБЁНКА И ПОДРОСТКА\n\n"
-        "Бережный разбор без взрослого хардкора: характер, учёба и кружки без крика, запас энергии, переезд/смена школы и защита границ (+ 2 вопроса). Выбери формат 👇",
+        "Бережный глубокий разбор без взрослого хардкора: характер, учёба и кружки без крика, запас энергии, переезд/смена школы и защита границ (+ 2 вопроса). Выбери адресата 👇",
         reply_markup=kb,
     )
 
@@ -1778,7 +1771,7 @@ async def process_child_date(message: types.Message, state: FSMContext):
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text=f"✅ Всё верно ({c_str}), запускаем", callback_data="go_child_run")],
-            [InlineKeyboardButton(text="✏️ Изменить дату", callback_data=f"child_{data.get('child_depth', 'short')}_{data.get('child_aud', 'parent')}")],
+            [InlineKeyboardButton(text="✏️ Изменить дату", callback_data=f"child_{data.get('child_depth', 'deep')}_{data.get('child_aud', 'parent')}")],
             [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
         ]
     )
@@ -1798,15 +1791,14 @@ async def cb_go_child_run(callback: types.CallbackQuery, state: FSMContext):
         await state.clear()
         await callback.message.answer("🌙 На балансе 0 разборов. Выбери пакет ниже 👇", reply_markup=buy_keyboard())
         return
-    aud, is_deep = data.get("child_aud", "parent"), (data.get("child_depth") == "deep")
+    aud = data.get("child_aud", "parent")
     await state.clear()
     _, _, _, _, _, gender, cname = get_user_row(uid)
     wait_msg = await callback.message.answer(f"🧸 Готовлю бережный разбор для {c_str}...")
     try:
         m = calculate_matrix_verified(*p)
-        ans = await generate_child_report(m, aud, is_deep=is_deep, gender=gender, name=cname)
-        title = f"📊 ПОЛНЫЙ РАЗБОР: РЕБЁНОК / ПОДРОСТОК ({c_str})" if is_deep else f"🧸 РЕБЁНОК / ПОДРОСТОК ({c_str})"
-        full_rep = f"{title}\n\n{ans}"
+        ans = await generate_child_report(m, aud, is_deep=True, gender=gender, name=cname)
+        full_rep = f"🧸 РЕБЁНОК / ПОДРОСТОК ({c_str})\n\n{ans}{SAVE_HINT}"
         save_followup_state(uid, full_rep, 2, update_ts=True)
         hint = "\n\n💡 Доступны 2 уточняющих вопроса в течение 3 дней — кнопка под сообщением."
         chunks = split_chunks(full_rep + hint, limit=3850)
@@ -1817,6 +1809,8 @@ async def cb_go_child_run(callback: types.CallbackQuery, state: FSMContext):
     except Exception as e:
         refund_balance(uid)
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), разбор возвращён на баланс.")
+
+
 @dp.message(F.text == "✍️ Свой вопрос")
 async def menu_free_question(message: types.Message, state: FSMContext):
     await state.clear()
@@ -1886,7 +1880,7 @@ async def process_free_q(message: types.Message, state: FSMContext):
         )
         sys_p = build_system_prompt(gender=gender, name=cname, force_neutral=False, has_minor=m["is_minor"])
         ans = await call_gemini(sys_p, f"Ответь конкретно, живо и бережно (до 1900 символов) на вопрос: {q_txt[:600]}.\n\nПроверенные цифры:\n{data_txt}", temp=0.68)
-        full_rep = f"✍️ ОТВЕТ НА ТВОЙ ВОПРОС ({m['date']})\n\n{ans}"
+        full_rep = f"✍️ ОТВЕТ НА ТВОЙ ВОПРОС ({m['date']})\n\n{ans}{SAVE_HINT}"
         if m["is_minor"] or any(w in q_txt.lower() for w in ("трав", "буллинг", "газлайт", "агресс", "суицид", "жить не хочу", "депресс")):
             full_rep += UNIVERSAL_HELP_NOTE
         save_followup_state(uid, full_rep, 2, update_ts=True)
@@ -1899,227 +1893,3 @@ async def process_free_q(message: types.Message, state: FSMContext):
     except Exception as e:
         refund_balance(uid)
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), разбор возвращён на баланс.")
-
-
-@dp.callback_query(F.data == "ask_followup")
-async def cb_ask_followup(callback: types.CallbackQuery, state: FSMContext):
-    await callback.answer()
-    uid = callback.from_user.id
-    report_ctx, left = get_followup_state(uid)
-    if not report_ctx or left <= 0:
-        try:
-            await callback.message.edit_reply_markup(reply_markup=None)
-        except Exception:
-            pass
-        await callback.message.answer("⏳ Срок уточняющих вопросов (3 дня) истёк или они закончились. Выбери раздел в меню 👇")
-        return
-    await callback.message.answer(f"💬 Напиши уточняющий вопрос строго по теме этого разбора (осталось {left} из 2) 👇", reply_markup=cancel_keyboard())
-    await state.set_state(MatrixForm.waiting_followup_q)
-
-
-@dp.message(MatrixForm.waiting_followup_q, ~F.text.in_(MENU_BUTTONS))
-async def process_followup_q(message: types.Message, state: FSMContext):
-    uid = message.from_user.id
-    report_ctx, left = get_followup_state(uid)
-    if not report_ctx or left <= 0:
-        await state.clear()
-        await message.answer("⏳ Активных уточняющих вопросов не осталось. Выбери раздел в меню 👇")
-        return
-    q_txt = (message.text or "").strip()[:1000]
-    if re.search(r"\b\d{1,2}[./\-]\d{1,2}[./\-]\d{4}\b", q_txt):
-        await message.answer("⚠️ Уточняющие вопросы работают только по текущему разбору. Для другой даты выбери нужный раздел в меню 👇", reply_markup=cancel_keyboard())
-        return
-    _, _, _, _, _, gender, cname = get_user_row(uid)
-    wait_msg = await message.answer("🕯 Смотрю ответ по текущему разбору...")
-    try:
-        ans = await generate_followup_answer(report_ctx, q_txt, gender=gender, name=cname)
-        if ans.startswith("OFFTOPIC"):
-            clean_msg = ans.replace("OFFTOPIC", "", 1).strip(" :.-")
-            await wait_msg.edit_text(f"⚠️ {clean_msg or 'Этот вопрос относится к другой теме. Выбери раздел в меню 👇'}", reply_markup=cancel_keyboard())
-            return
-        new_left = left - 1
-        save_followup_state(uid, report_ctx, new_left, update_ts=False)
-        await state.clear()
-        await wait_msg.edit_text(f"💬 ОТВЕТ ПО РАЗБОРУ:\n\n{ans}", reply_markup=followup_keyboard(new_left))
-    except Exception as e:
-        await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй ещё раз.")
-@dp.message(F.text == "🎁 Код дня (Бесплатно)")
-async def daily_code(message: types.Message, state: FSMContext):
-    await state.clear()
-    uid = message.from_user.id
-    bdate, last_daily, _, _, _, gender, cname = get_user_row(uid)
-    parsed = parse_date_str(bdate)
-    if not parsed:
-        await message.answer("📅 Сначала напиши свою дату рождения в формате ДД.ММ.ГГГГ 👇", reply_markup=cancel_keyboard())
-        await state.set_state(MatrixForm.waiting_own_date)
-        return
-    today_str = datetime.now().strftime("%Y-%m-%d")
-    if last_daily == today_str and uid not in ADMIN_IDS:
-        await message.answer("🌙 Твой личный Код дня на сегодня уже открыт (1 раз в сутки). Возвращайся завтра 👇", reply_markup=buy_keyboard())
-        return
-    now = datetime.now()
-    m = calculate_matrix_verified(*parsed)
-    day_energy = reduce_22(m["raw"]["a"] + reduce_22(now.day) + reduce_22(now.month) + reduce_22(sum(int(ch) for ch in str(now.year))))
-    wait_msg = await message.answer("🌅 Считаю твой фокус на сегодняшний день...")
-    try:
-        data_txt = f"Дата рождения: {m['date']} | Центр: {m['center']} | Сегодня: {now.strftime('%d.%m.%Y')} | Энергия дня: {day_energy}"
-        sys_p = build_system_prompt(gender=gender, name=cname, force_neutral=False, has_minor=m["is_minor"])
-        report = await call_gemini(
-            sys_p,
-            f"Дай короткий, живой Код дня на сегодня (до 900 символов): 1) На что сделать ставку; 2) Где не тратить нервы; 3) Приятное действие на день.\n\nЦифры:\n{data_txt}",
-            temp=0.65,
-        )
-        cursor.execute("UPDATE users SET last_daily_date = ? WHERE user_id = ?", (today_str, uid))
-        conn.commit()
-        await wait_msg.edit_text(f"🎁 ТВОЙ КОД ДНЯ НА {now.strftime('%d.%m.%Y')}\n\n{report}")
-    except Exception as e:
-        await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй ещё раз.")
-
-
-@dp.message(F.text == "💳 Баланс и Профиль")
-async def show_balance(message: types.Message, state: FSMContext):
-    await state.clear()
-    bdate, _, bal, _, _, gender, cname = get_user_row(message.from_user.id)
-    bal_label = "Безлимит (Админ)" if message.from_user.id in ADMIN_IDS else f"{bal} шт."
-    await message.answer(
-        f"👤 Имя: {cname or 'не указано'} | Пол: {gender_label(gender)}\n"
-        f"📅 Сохранённая дата: {bdate or 'не указана'}\n"
-        f"💳 Твой баланс: {bal_label}\n\n"
-        "• 🎁 «Код дня» — бесплатно 1 раз в сутки;\n"
-        "• 🧬 1 разбор с баланса = любой платный модуль (Личный 6 пунктов / Пара / Треугольник 1+1+1 / Бизнес / Тень / Ребёнок / Свой вопрос) + 2 уточнения.\n\n"
-        "🐣 Как пополнить ⭐ за 30 секунд без регистрации:\n"
-        "1️⃣ Скопируй свой никнейм в Telegram (без @).\n"
-        "2️⃣ Нажми «🟣 Пополнить ⭐ через Kupikod» ниже, вставь ник и оплати картой РФ или СБП.\n"
-        "3️⃣ Выбери пакет ниже 👇\n\n"
-        "⚠️ Мы не являемся владельцами сторонних платёжных площадок (включая Kupikod) и не несём ответственности за их работу.",
-        reply_markup=buy_keyboard(),
-    )
-
-
-@dp.callback_query(F.data.startswith("mbuy_"))
-async def process_buy(callback: types.CallbackQuery):
-    await callback.answer()
-    pack = callback.data.replace("mbuy_", "")
-    tariffs = {
-        "1": ("1 разбор (любой раздел + 2 вопроса)", "Глубокий разбор + 2 уточняющих вопроса", 150, "m_pack_1"),
-        "3": ("Пакет «3 разбора»", "3 разбора на себя, пару, детей и дело", 380, "m_pack_3"),
-        "7": ("Пакет «Вся семья / 7 разборов»", "7 разборов на всю семью", 750, "m_pack_7"),
-    }
-    if pack not in tariffs:
-        return
-    title, desc, amount, payload = tariffs[pack]
-    await callback.message.answer_invoice(
-        title=title, description=desc, prices=[LabeledPrice(label=title, amount=amount)],
-        provider_token="", payload=payload, currency="XTR",
-    )
-
-
-@dp.pre_checkout_query()
-async def pre_checkout(pre_checkout_q: PreCheckoutQuery):
-    await bot.answer_pre_checkout_query(pre_checkout_q.id, ok=True)
-
-
-@dp.message(F.successful_payment)
-async def successful_payment(message: types.Message):
-    add_map = {"m_pack_1": 1, "m_pack_3": 3, "m_pack_7": 7}
-    added = add_map.get(message.successful_payment.invoice_payload, 0)
-    stars_paid = message.successful_payment.total_amount
-    cursor.execute("UPDATE users SET paid_readings = COALESCE(paid_readings, 0) + ? WHERE user_id = ?", (added, message.from_user.id))
-    conn.commit()
-    _, _, new_bal, _, _, _, _ = get_user_row(message.from_user.id)
-    await message.answer(f"✨ Оплата прошла успешно! Начислено: +{added}. Баланс: {new_bal} шт.", reply_markup=main_keyboard())
-    uname = f"@{message.from_user.username}" if message.from_user.username else "без ника"
-    for notify_id in (610828745, 1273001338):
-        try:
-            await bot.send_message(notify_id, f"💰 Оплата в 22 Энергиях: {uname} (ID: {message.from_user.id}) -> +{added} разборов за {stars_paid} ⭐")
-        except Exception:
-            pass
-
-
-@dp.message(F.text == "🌌 Наша экосистема")
-async def show_ecosystem(message: types.Message, state: FSMContext):
-    await state.clear()
-    await message.answer(
-        "🌌 ЕДИНАЯ ЭКОСИСТЕМА РАЗБОРОВ И ПОДДЕРЖКИ\n\n"
-        "Мы создали пространство, где каждая задача закрывается своим точным инструментом:\n\n"
-        "• 🔢 ИИ-Нумеролог (ты сейчас здесь) — глубокая карта личности, совместимость пары, дети, треугольники, бизнес и теневые стороны;\n"
-        "• 🔮 Таро и Сны с ИИ — быстрые расклады на конкретные ситуации и двухшаговое толкование снов (1-й сон бесплатно);\n"
-        "• 🤍 Друг-отдушина (скоро запуск) — бережный собеседник без оценок, где можно выговориться и разложить эмоции;\n"
-        "• 🕸 Авторские ловцы снов (vetkasnov.ru) — ручная работа на лесных ветках с камнями и перьями для спокойного сна и уюта дома 👇",
-        reply_markup=ecosystem_keyboard(),
-    )
-
-
-@dp.message(F.text == "🕸 Ловцы снов")
-async def show_dreamcatchers(message: types.Message, state: FSMContext):
-    await state.clear()
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🛍 Открыть витрину ловцов снов", url=DREAMCATCHERS_URL)]])
-    await message.answer(
-        "🕸 АВТОРСКИЕ ЛОВЦЫ СНОВ РУЧНОЙ РАБОТЫ\n\n"
-        "Каждый ловец плетётся вручную на натуральных лесных ветках с подбором камней и перьев. "
-        "Посмотреть готовые работы, размеры и цены можно на витрине мастерской 👇",
-        reply_markup=kb,
-    )
-
-
-@dp.message(F.text == "/stats")
-async def bot_stats(message: types.Message):
-    if message.from_user.id not in ADMIN_IDS:
-        return
-    cursor.execute("SELECT COUNT(*) FROM users")
-    total = next(iter(cursor.fetchone()), 0)
-    cursor.execute("SELECT COUNT(*) FROM users WHERE birth_date != ''")
-    with_date = next(iter(cursor.fetchone()), 0)
-    cursor.execute("SELECT COALESCE(SUM(paid_readings), 0) FROM users")
-    bal_sum = next(iter(cursor.fetchone()), 0)
-    await message.answer(f"📊 СТАТИСТИКА:\n• Всего: {total}\n• С датой: {with_date}\n• Баланс разборов: {bal_sum}")
-
-
-@dp.message(F.text == "/test_pay")
-async def test_pay(message: types.Message):
-    if message.from_user.id not in ADMIN_IDS:
-        return
-    await message.answer_invoice(
-        title="Тест оплаты (1 ⭐)", description="Проверка начисления +1 разбора",
-        prices=[LabeledPrice(label="Тест 1 ⭐", amount=1)], provider_token="", payload="m_pack_1", currency="XTR",
-    )
-
-
-@dp.message(F.text == "/reset")
-async def reset_admin_profile(message: types.Message, state: FSMContext):
-    if message.from_user.id not in ADMIN_IDS:
-        return
-    await state.clear()
-    cursor.execute("DELETE FROM users WHERE user_id = ?", (message.from_user.id,))
-    conn.commit()
-    await message.answer("♻️ Профиль обнулён! Нажми /start, чтобы пройти путь нового пользователя 👇")
-
-
-@dp.message()
-async def fallback_handler(message: types.Message, state: FSMContext):
-    auto_name = clean_tg_name(message.from_user.first_name)
-    cursor.execute(
-        "INSERT OR IGNORE INTO users (user_id, username, birth_date, last_daily_date, paid_readings, free_intro_used, custom_name) VALUES (?, ?, '', '', 0, 0, ?)",
-        (message.from_user.id, message.from_user.username, auto_name),
-    )
-    conn.commit()
-    txt = (message.text or "").strip()
-    bdate, _, _, _, _, _, _ = get_user_row(message.from_user.id)
-    if not bdate and len(txt) <= 12 and parse_date_str(txt):
-        await process_own_date(message, state)
-        return
-    await state.clear()
-    if not bdate:
-        await message.answer("✍️ Сначала напиши свою дату рождения в формате ДД.ММ.ГГГГ (например, 15.08.1992) 👇", reply_markup=main_keyboard())
-        await state.set_state(MatrixForm.waiting_own_date)
-    else:
-        await message.answer("👇 Выбери нужный раздел на панели кнопок внизу:", reply_markup=main_keyboard())
-
-
-async def main():
-    await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot)
-
-
-if __name__ == "__main__":
-    asyncio.run(main())

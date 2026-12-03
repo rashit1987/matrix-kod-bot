@@ -1893,3 +1893,216 @@ async def process_free_q(message: types.Message, state: FSMContext):
     except Exception as e:
         refund_balance(uid)
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), разбор возвращён на баланс.")
+@dp.callback_query(F.data == "ask_followup")
+async def cb_ask_followup(callback: types.CallbackQuery, state: FSMContext):
+    await callback.answer()
+    uid = callback.from_user.id
+    report_ctx, left = get_followup_state(uid)
+    if not report_ctx or left <= 0:
+        try:
+            await callback.message.edit_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+        await callback.message.answer("⏳ Срок уточняющих вопросов (3 дня) истёк или они закончились. Выбери раздел в меню 👇")
+        return
+    await callback.message.answer(f"💬 Напиши уточняющий вопрос строго по теме этого разбора (осталось {left} из 2) 👇", reply_markup=cancel_keyboard())
+    await state.set_state(MatrixForm.waiting_followup_q)
+
+
+@dp.message(MatrixForm.waiting_followup_q, ~F.text.in_(MENU_BUTTONS))
+async def process_followup_q(message: types.Message, state: FSMContext):
+    uid = message.from_user.id
+    report_ctx, left = get_followup_state(uid)
+    if not report_ctx or left <= 0:
+        await state.clear()
+        await message.answer("⏳ Активных уточняющих вопросов не осталось. Выбери раздел в меню 👇")
+        return
+    q_txt = (message.text or "").strip()[:1000]
+    if re.search(r"\b\d{1,2}[./\-]\d{1,2}[./\-]\d{4}\b", q_txt):
+        await message.answer("⚠️ Уточняющие вопросы работают только по текущему разбору. Для другой даты выбери нужный раздел в меню 👇", reply_markup=cancel_keyboard())
+        return
+    _, _, _, _, _, gender, cname = get_user_row(uid)
+    wait_msg = await message.answer("🕯 Смотрю ответ по текущему разбору...")
+    try:
+        ans = await generate_followup_answer(report_ctx, q_txt, gender=gender, name=cname)
+        if ans.startswith("OFFTOPIC"):
+            clean_msg = ans.replace("OFFTOPIC", "", 1).strip(" :.-")
+            await wait_msg.edit_text(f"⚠️ {clean_msg or 'Этот вопрос относится к другой теме. Выбери раздел в меню 👇'}", reply_markup=cancel_keyboard())
+            return
+        new_left = left - 1
+        save_followup_state(uid, report_ctx, new_left, update_ts=False)
+        await state.clear()
+        await wait_msg.edit_text(f"💬 ОТВЕТ ПО РАЗБОРУ:\n\n{ans}", reply_markup=followup_keyboard(new_left))
+    except Exception as e:
+        await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй ещё раз.")
+
+
+@dp.message(F.text == "🎁 Код дня (Бесплатно)")
+async def daily_code(message: types.Message, state: FSMContext):
+    await state.clear()
+    uid = message.from_user.id
+    bdate, last_daily, _, _, _, gender, cname = get_user_row(uid)
+    parsed = parse_date_str(bdate)
+    if not parsed:
+        await message.answer("📅 Сначала напиши свою дату рождения в формате ДД.ММ.ГГГГ 👇", reply_markup=cancel_keyboard())
+        await state.set_state(MatrixForm.waiting_own_date)
+        return
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    if last_daily == today_str and uid not in ADMIN_IDS:
+        await message.answer("🌙 Твой личный Код дня на сегодня уже открыт (1 раз в сутки). Возвращайся завтра 👇", reply_markup=buy_keyboard())
+        return
+    now = datetime.now()
+    m = calculate_matrix_verified(*parsed)
+    day_energy = reduce_22(m["raw"]["a"] + reduce_22(now.day) + reduce_22(now.month) + reduce_22(sum(int(ch) for ch in str(now.year))))
+    wait_msg = await message.answer("🌅 Считаю твой фокус на сегодняшний день...")
+    try:
+        data_txt = f"Дата рождения: {m['date']} | Центр: {m['center']} | Сегодня: {now.strftime('%d.%m.%Y')} | Энергия дня: {day_energy}"
+        sys_p = build_system_prompt(gender=gender, name=cname, force_neutral=False, has_minor=m["is_minor"])
+        report = await call_gemini(
+            sys_p,
+            f"Дай короткий, живой Код дня на сегодня (до 900 символов): 1) На что сделать ставку; 2) Где не тратить нервы; 3) Приятное действие на день.\n\nЦифры:\n{data_txt}",
+            temp=0.65,
+            model_name="google/gemini-2.5-flash-lite",
+        )
+        cursor.execute("UPDATE users SET last_daily_date = ? WHERE user_id = ?", (today_str, uid))
+        conn.commit()
+        await wait_msg.edit_text(f"🎁 ТВОЙ КОД ДНЯ НА {now.strftime('%d.%m.%Y')}\n\n{report}")
+    except Exception as e:
+        await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй ещё раз.")
+
+
+@dp.message(F.text == "💳 Баланс и Профиль")
+async def show_balance(message: types.Message, state: FSMContext):
+    await state.clear()
+    bdate, _, bal, _, _, gender, cname = get_user_row(message.from_user.id)
+    bal_label = "Безлимит (Админ)" if message.from_user.id in ADMIN_IDS else f"{bal} шт."
+    await message.answer(
+        f"👤 Имя: {cname or 'не указано'} | Пол: {gender_label(gender)}\n"
+        f"📅 Сохранённая дата: {bdate or 'не указана'}\n"
+        f"💳 Твой баланс: {bal_label}\n\n"
+        "• 🎁 «Код дня» — бесплатно 1 раз в сутки;\n"
+        "• 🧬 1 разбор с баланса = любой платный модуль (Личный 6 пунктов / Пара / Треугольник 1+1+1 / Бизнес / Тень / Ребёнок / Свой вопрос) + 2 уточнения.\n\n"
+        "🐣 Как пополнить ⭐ за 30 секунд без регистрации:\n"
+        "1️⃣ Скопируй свой никнейм в Telegram (без @).\n"
+        "2️⃣ Нажми «🟣 Пополнить ⭐ через Kupikod» ниже, вставь ник и оплати картой РФ или СБП.\n"
+        "3️⃣ Выбери пакет ниже 👇\n\n"
+        "⚠️ Мы не являемся владельцами сторонних платёжных площадок (включая Kupikod) и не несём ответственности за их работу.",
+        reply_markup=buy_keyboard(),
+    )
+
+
+@dp.callback_query(F.data.startswith("mbuy_"))
+async def process_buy(callback: types.CallbackQuery):
+    await callback.answer()
+    pack = callback.data.replace("mbuy_", "")
+    tariffs = {
+        "1": ("1 разбор (любой раздел + 2 вопроса)", "Глубокий разбор + 2 уточняющих вопроса", 150, "m_pack_1"),
+        "3": ("Пакет «3 разбора»", "3 разбора на себя, пару, детей и дело", 380, "m_pack_3"),
+        "7": ("Пакет «Вся семья / 7 разборов»", "7 разборов на всю семью", 750, "m_pack_7"),
+    }
+    if pack not in tariffs:
+        return
+    title, desc, amount, payload = tariffs[pack]
+    await callback.message.answer_invoice(
+        title=title, description=desc, prices=[LabeledPrice(label=title, amount=amount)],
+        provider_token="", payload=payload, currency="XTR",
+    )
+
+
+@dp.pre_checkout_query()
+async def pre_checkout(pre_checkout_q: PreCheckoutQuery):
+    await bot.answer_pre_checkout_query(pre_checkout_q.id, ok=True)
+
+
+@dp.message(F.successful_payment)
+async def successful_payment(message: types.Message):
+    add_map = {"m_pack_1": 1, "m_pack_3": 3, "m_pack_7": 7}
+    added = add_map.get(message.successful_payment.invoice_payload, 0)
+    stars_paid = message.successful_payment.total_amount
+    cursor.execute("UPDATE users SET paid_readings = COALESCE(paid_readings, 0) + ? WHERE user_id = ?", (added, message.from_user.id))
+    conn.commit()
+    _, _, new_bal, _, _, _, _ = get_user_row(message.from_user.id)
+    await message.answer(f"✨ Оплата прошла успешно! Начислено: +{added}. Баланс: {new_bal} шт.", reply_markup=main_keyboard())
+    uname = f"@{message.from_user.username}" if message.from_user.username else "без ника"
+    for notify_id in (610828745, 1273001338):
+        try:
+            await bot.send_message(notify_id, f"💰 Оплата в 22 Энергиях: {uname} (ID: {message.from_user.id}) -> +{added} разборов за {stars_paid} ⭐")
+        except Exception:
+            pass
+
+
+@dp.message(F.text == "🌌 Наша экосистема")
+async def show_ecosystem(message: types.Message, state: FSMContext):
+    await state.clear()
+    await message.answer(
+        "🌌 ЕДИНАЯ ЭКОСИСТЕМА РАЗБОРОВ И ПОДДЕРЖКИ\n\n"
+        "Мы создали пространство, где каждая задача закрывается своим точным инструментом:\n\n"
+        "• 🔢 ИИ-Нумеролог (ты сейчас здесь) — глубокая карта личности, совместимость пары, дети, треугольники, бизнес и теневые стороны;\n"
+        "• 🔮 Таро и Сны с ИИ — быстрые расклады на конкретные ситуации и двухшаговое толкование снов (1-й сон бесплатно);\n"
+        "• 🤍 Тёплый друг — бережный ИИ-собеседник с памятью и голосовыми, где можно выговориться без оценок;\n"
+        "• 🕸 Авторские ловцы снов (vetkasnov.ru) — ручная работа на лесных ветках с камнями и перьями для спокойного сна и уюта дома 👇",
+        reply_markup=ecosystem_keyboard(),
+    )
+
+
+@dp.message(F.text == "/stats")
+async def bot_stats(message: types.Message):
+    if message.from_user.id not in ADMIN_IDS:
+        return
+    cursor.execute("SELECT COUNT(*) FROM users")
+    total = next(iter(cursor.fetchone()), 0)
+    cursor.execute("SELECT COUNT(*) FROM users WHERE birth_date != ''")
+    with_date = next(iter(cursor.fetchone()), 0)
+    cursor.execute("SELECT COALESCE(SUM(paid_readings), 0) FROM users")
+    bal_sum = next(iter(cursor.fetchone()), 0)
+    await message.answer(f"📊 СТАТИСТИКА:\n• Всего: {total}\n• С датой: {with_date}\n• Баланс разборов: {bal_sum}")
+
+
+@dp.message(F.text == "/test_pay")
+async def test_pay(message: types.Message):
+    if message.from_user.id not in ADMIN_IDS:
+        return
+    await message.answer_invoice(
+        title="Тест оплаты (1 ⭐)", description="Проверка начисления +1 разбора",
+        prices=[LabeledPrice(label="Тест 1 ⭐", amount=1)], provider_token="", payload="m_pack_1", currency="XTR",
+    )
+
+
+@dp.message(F.text == "/reset")
+async def reset_admin_profile(message: types.Message, state: FSMContext):
+    if message.from_user.id not in ADMIN_IDS:
+        return
+    await state.clear()
+    cursor.execute("DELETE FROM users WHERE user_id = ?", (message.from_user.id,))
+    conn.commit()
+    await message.answer("♻️ Профиль обнулён! Нажми /start, чтобы пройти путь нового пользователя 👇")
+
+
+@dp.message()
+async def fallback_handler(message: types.Message, state: FSMContext):
+    auto_name = clean_tg_name(message.from_user.first_name)
+    cursor.execute(
+        "INSERT OR IGNORE INTO users (user_id, username, birth_date, last_daily_date, paid_readings, free_intro_used, custom_name) VALUES (?, ?, '', '', 0, 0, ?)",
+        (message.from_user.id, message.from_user.username, auto_name),
+    )
+    conn.commit()
+    txt = (message.text or "").strip()
+    bdate, _, _, _, _, _, _ = get_user_row(message.from_user.id)
+    if not bdate and len(txt) <= 12 and parse_date_str(txt):
+        await process_own_date(message, state)
+        return
+    await state.clear()
+    if not bdate:
+        await message.answer("✍️ Сначала напиши свою дату рождения в формате ДД.ММ.ГГГГ (например, 15.08.1992) 👇", reply_markup=main_keyboard())
+        await state.set_state(MatrixForm.waiting_own_date)
+    else:
+        await message.answer("👇 Выбери нужный раздел на панели кнопок внизу:", reply_markup=main_keyboard())
+
+
+async def main():
+    await bot.delete_webhook(drop_pending_updates=True)
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

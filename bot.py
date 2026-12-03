@@ -405,7 +405,7 @@ async def generate_personal_stage(m: dict, stage: int, gender: str = "", name: s
         "честно, красиво и живым взрослым языком расскажи, какой у человека природный сексуальный темперамент, что его заводит и разжигает страсть (тактильность, эмоции, новизна, доверие или драйв), а от чего желание быстро гаснет."
         if not is_minor else ""
     )
-        stages_spec = {
+    stages_spec = {
         1: (
             "Напиши ТОЛЬКО пункт 1. Кто ты на самом деле, идеальный отдых, доступные хобби и полный разбор Квадрата Пифагора (до 3400 символов, без латиницы и звёздочек):\n"
             "1. Живой портрет характера (цифра Центра в скобках): соедини Центр и Визитку в единый узнаваемый образ — как человек устроен внутри, что его зажигает и как он ведёт себя на взводе.\n"
@@ -476,6 +476,7 @@ async def generate_personal_stage(m: dict, stage: int, gender: str = "", name: s
     sys_p = build_system_prompt(gender=gender, name=name, force_neutral=force_neutral, has_minor=is_minor)
     ans = await call_gemini(sys_p, f"{task}\n\nПроверенные цифры:\n{data_txt}", temp=0.72)
     return pyth_card + ans
+
 
 async def generate_followup_answer(report_context: str, question: str, gender: str = "", name: str = "") -> str:
     sys_p = (

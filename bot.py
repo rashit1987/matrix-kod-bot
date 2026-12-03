@@ -1065,7 +1065,7 @@ async def deliver_personal_stage(target_msg: types.Message, uid: int, date_str: 
         m = calculate_matrix_verified(*parsed)
         raw_text = await generate_personal_stage(m, stage, gender=gender, name=cname, force_neutral=is_other)
         header = f"🧬 ЛИЧНЫЙ РАЗБОР ({date_str}) • {STAGE_NAMES[stage].upper()} ({stage}/6)\n\n"
-        clean_body = header + raw_text
+        clean_body = header + raw_text + SAVE_HINT
         if is_free_intro and stage == 1:
             left_q = 0
             footer = "\n\n👇 Хочешь открыть остальные 5 пунктов (творчество и хобби, стиль за рулём, привычки, деньги и границы, 7 чакр и темперамент, переезд и прогноз)? Нажми кнопку ниже:"
@@ -1413,7 +1413,6 @@ async def cb_pair_next_stage(callback: types.CallbackQuery):
     )
 
 
-    )
 @dp.message(F.text == "🔺 Треугольник (1+1+1)")
 async def menu_trio(message: types.Message, state: FSMContext):
     await state.clear()
@@ -2013,21 +2012,9 @@ async def show_ecosystem(message: types.Message, state: FSMContext):
         "Мы создали пространство, где каждая задача закрывается своим точным инструментом:\n\n"
         "• 🔢 ИИ-Нумеролог (ты сейчас здесь) — глубокая карта личности, совместимость пары, дети, треугольники, бизнес и теневые стороны;\n"
         "• 🔮 Таро и Сны с ИИ — быстрые расклады на конкретные ситуации и двухшаговое толкование снов (1-й сон бесплатно);\n"
-        "• 🤍 Друг-отдушина (скоро запуск) — бережный собеседник без оценок, где можно выговориться и разложить эмоции;\n"
+        "• 🤍 Тёплый друг — бережный ИИ-собеседник с памятью и голосовыми, где можно выговориться без оценок;\n"
         "• 🕸 Авторские ловцы снов (vetkasnov.ru) — ручная работа на лесных ветках с камнями и перьями для спокойного сна и уюта дома 👇",
         reply_markup=ecosystem_keyboard(),
-    )
-
-
-@dp.message(F.text == "🕸 Ловцы снов")
-async def show_dreamcatchers(message: types.Message, state: FSMContext):
-    await state.clear()
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🛍 Открыть витрину ловцов снов", url=DREAMCATCHERS_URL)]])
-    await message.answer(
-        "🕸 АВТОРСКИЕ ЛОВЦЫ СНОВ РУЧНОЙ РАБОТЫ\n\n"
-        "Каждый ловец плетётся вручную на натуральных лесных ветках с подбором камней и перьев. "
-        "Посмотреть готовые работы, размеры и цены можно на витрине мастерской 👇",
-        reply_markup=kb,
     )
 
 

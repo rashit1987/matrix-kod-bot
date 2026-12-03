@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import os
 import re
@@ -27,7 +28,7 @@ VSEGPT_API_KEY = os.getenv("VSEGPT_API_KEY", "").strip()
 DREAMCATCHERS_URL = os.getenv("DREAMCATCHERS_CHANNEL_URL", "https://" + "vetkasnov." + "ru").strip()
 TARO_BOT_URL = "https://" + "t." + "me/taro_snov_bot"
 SELF_BOT_URL = "https://" + "t." + "me/matrix_kod_ai_bot"
-PSY_BOT_URL = os.getenv("PSY_BOT_URL", "").strip()
+PSY_BOT_URL = "https://" + "t." + "me/teply_drug_ai_bot"
 
 ADMIN_IDS = {610828745, 1273001338, 400463365, 1976688087}
 
@@ -56,6 +57,7 @@ cursor.execute(
     "date_changes INTEGER DEFAULT 0, "
     "last_date_change_ts INTEGER DEFAULT 0, "
     "active_matrix_date TEXT DEFAULT '', "
+    "active_pair_json TEXT DEFAULT '', "
     "last_report TEXT DEFAULT '', "
     "followups_left INTEGER DEFAULT 0, "
     "report_ts INTEGER DEFAULT 0, "
@@ -66,6 +68,7 @@ for col_sql in (
     "ALTER TABLE users ADD COLUMN date_changes INTEGER DEFAULT 0",
     "ALTER TABLE users ADD COLUMN last_date_change_ts INTEGER DEFAULT 0",
     "ALTER TABLE users ADD COLUMN active_matrix_date TEXT DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN active_pair_json TEXT DEFAULT ''",
     "ALTER TABLE users ADD COLUMN last_report TEXT DEFAULT ''",
     "ALTER TABLE users ADD COLUMN followups_left INTEGER DEFAULT 0",
     "ALTER TABLE users ADD COLUMN report_ts INTEGER DEFAULT 0",
@@ -349,7 +352,7 @@ def split_chunks(text: str, limit: int = 3850) -> list[str]:
     if cleaned:
         parts.append(cleaned)
     return parts
-async def call_gemini(sys_prompt: str, user_prompt: str, temp: float = 0.72, model_name: str = "google/gemini-2.5-flash") -> str:
+async def call_gemini(sys_prompt: str, user_prompt: str, temp: float = 0.72, model_name: str = "google/gemini-3-flash-pre") -> str:
     candidates = [model_name, "google/gemini-3-flash-pre", "google/gemini-2.5-flash-lite"]
     seen = []
     for m in candidates:

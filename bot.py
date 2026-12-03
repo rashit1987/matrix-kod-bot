@@ -321,6 +321,7 @@ UNIVERSAL_HELP_NOTE = (
     "\n\n🤍 Помни: эта карта — твой личный навигатор, а не повод для претензий к близким. Ты отвечаешь только за свои реакции, выбор и границы."
 )
 
+
 def build_system_prompt(gender: str = "", name: str = "", force_neutral: bool = False, has_minor: bool = False) -> str:
     rules = []
     if name and not force_neutral:
@@ -374,7 +375,6 @@ async def call_gemini(sys_prompt: str, user_prompt: str, temp: float = 0.72, mod
     raise last_err
 
 
-
 async def generate_personal_stage(m: dict, stage: int, gender: str = "", name: str = "", force_neutral: bool = False) -> str:
     pyth = m["pyth"]
     v = pyth["vals"]
@@ -405,83 +405,9 @@ async def generate_personal_stage(m: dict, stage: int, gender: str = "", name: s
         "честно, красиво и живым взрослым языком расскажи, какой у человека природный сексуальный темперамент, что его заводит и разжигает страсть (тактильность, эмоции, новизна, доверие или драйв), а от чего желание быстро гаснет."
         if not is_minor else ""
     )
-
-    stages_spec = {
-        1: (
-            "Напиши ТОЛЬКО пункт 1. Кто ты на самом деле, идеальный отдых, доступные хобби и полный разбор Квадрата Пифагора (до 3400 символов, без латиницы и звёздочек):\n"
-            "1. Живой портрет характера (цифра Центра в скобках): соедини Центр и Визитку в единый узнаваемый образ — как человек устроен внутри, что его зажигает и как он ведёт себя на взводе.\n"
-            "2. Какое впечатление производишь на людей (3 цифры Визитной карточки в скобках): как тебя считывают с первого взгляда и какая обратная сторона включается в стрессе.\n"
-            "3. Твоя личная батарейка, идеальный выходной и земные хобби (3 цифры Кода силы в скобках): от чего садится батарейка, как выглядит идеальный выходной и 4–5 простых, доступных обычному человеку хобби (без антиквариата, яхт и дорогих ремонтов!).\n"
-            "4. Расшифровка ячеек Квадрата Пифагора (от 1 до 9):\n"
-            "Пройдись строго по ВСЕМ 9 ячейкам по списку, называя точное значение в скобках и объясняя, что это значит для жизни:\n"
-            "• Характер (значение ячейки 1)\n"
-            "• Энергия (значение ячейки 2)\n"
-            "• Интерес и творчество (значение ячейки 3)\n"
-            "• Здоровье и выносливость (значение ячейки 4)\n"
-            "• Логика и интуиция (значение ячейки 5)\n"
-            "• Труд и мастерство (значение ячейки 6)\n"
-            "• Удача и везение (значение ячейки 7)\n"
-            "• Долг и ответственность (значение ячейки 8)\n"
-            "• Память и ум (значение ячейки 9)\n"
-            "5. Ключевые линии Квадрата Пифагора (столбцы, строки и диагонали):\n"
-            "Разбери все 8 линий с указанием цифр и их количества в скобках: Самооценка (1-й столбец), Быт и финансы (2-й столбец), Талант (3-й столбец), Целеустремлённость (1-я строка), Семья (2-я строка), Стабильность (3-я строка), Духовность (нисходящая диагональ) и Темперамент (восходящая диагональ).",
-            f"Дата: {m['date']}\nЦентр = {m['center']} | Визитная карточка = {m['visit_card']} | Код силы = {m['power_code']}{pyth_data}"
-        ),
-        2: (
-            "Напиши ТОЛЬКО пункт 2. Таланты, творчество, хобби, чуйка и стиль за рулём (до 2600 символов, БЕЗ слова «чакра»):\n"
-            "1. Природные таланты (цифры Кода талантов в скобках): что получается естественно и красиво и где талант может проседать.\n"
-            "2. Творчество и живые доступные хобби (цифры Творческого кода и Интуиции в скобках): в чём твоя творческая изюминка и 5 конкретных земных занятий руками, головой или телом (рукоделие, визуал, музыка, тексты, прогулки, кулинария и т.д. — строго под синтез этих цифр!).\n"
-            "3. Поведение в делах и внутренний ресурс (цифры в скобках): как действуешь в стрессе и как слышать свои подсказки.\n"
-            "4. За рулём и водительский стиль (без пугалок): как даётся обучение на права, твой стиль вождения, главный отвлекающий фактор и 1 лайфхак для спокойствия на дороге.",
-            f"Дата: {m['date']}\nКод талантов = {m['talents']} | Творческий код = {ch['5_cyan']} | Интуиция = {ch['6_blue']} и {ch['7_violet']} | Поведение в делах = {m['action_strength']} | Внутренний ресурс = {m['state_strength']}"
-        ),
-        3: (
-            "Напиши ТОЛЬКО пункт 3. Скрытые привычки, которые забирают силы (до 2200 символов, честно, тонко и без сахара):\n"
-            "1. Привычка в характере, которая утомляет (3 цифры Базового урока в скобках): как реагируешь, когда всё идёт не по плану.\n"
-            "2. Что мешает свободе в деньгах (3 цифры Материального барьера в скобках): где занижаешь свою ценность или сливаешь ресурс.\n"
-            "3. Перекосы в делах и настроении (цифры Ошибок Действия и Перекосов Состояния в скобках): где случается перегрев.\n"
-            "4. Три рабочих шага настройки на каждый день.",
-            f"Дата: {m['date']}\nБазовый урок = {m['base_lesson']} | Материальный барьер = {m['material_barrier']} | Ошибки Действия = {m['action_errors']} | Перекосы Состояния = {m['state_distortions']}"
-        ),
-        4: (
-            "Напиши ТОЛЬКО пункт 4. Деньги, дело по душе, отношения и личные границы (до 2400 символов):\n"
-            "1. Деньги и дело по душе (цифры Линии финансов в скобках, с опорой на Код талантов): предложи 5–6 разных форматов (ремесло, фриланс, работа с людьми, аналитика, творчество, сервис — без клише про ООО и лидерство), за счёт чего растёт доход и где денежная ловушка.\n"
-            "2. Отношения и Точка баланса (цифры Линии отношений и Точки баланса в скобках): что по-настоящему важно рядом с близким человеком и какие острые углы возникают в усталости.\n"
-            "3. Личные границы (цифры Линии границ в скобках): как спокойно говорить «нет» и не тащить на себе чужие заботы.",
-            f"Дата: {m['date']} | Код талантов: {m['talents']}\nЛиния финансов = {m['finance_line']} | Линия отношений = {m['relations_line']} | Точка баланса = {m['balance_point']} | Линия границ = {m['boundaries_line']}"
-        ),
-        5: (
-            "Напиши ТОЛЬКО пункт 5. Где копится стресс в теле, сексуальный темперамент и 7 чакр (до 2800 символов, цифры чакры ТОЛЬКО один раз в её заголовке):\n"
-            "Разбери строго по списку 1..7 со словом «чакра» (без медицинских диагнозов, про бытовое напряжение и отдых). Для каждой: ресурс, где застревает стресс + «Как помочь себе:»:\n"
-            "1. Красная чакра (опора и усталость тела)\n"
-            "2. Оранжевая чакра (радость, чувственность и отдых без вины)\n"
-            "3. Жёлтая чакра (уверенность и реакция живота на перегруз)\n"
-            "4. Зелёная чакра (душевное тепло и напряжение в груди)\n"
-            "5. Голубая чакра (голос, творчество и экологичный выпуск пара)\n"
-            "6. Синяя чакра (ясная голова и отдых от потока мыслей)\n"
-            "7. Фиолетовая чакра (вдохновение и спокойные озарения)"
-            + intim_block,
-            f"Дата: {m['date']}\n1. Красная = {ch['1_red']} | 2. Оранжевая = {ch['2_orange']} | 3. Жёлтая = {ch['3_yellow']} | 4. Зелёная = {ch['4_green']} | 5. Голубая = {ch['5_cyan']} | 6. Синяя = {ch['6_blue']} | 7. Фиолетовая = {ch['7_violet']}"
-        ),
-        6: (
-            "Напиши ТОЛЬКО пункт 6. Главные задачи жизни, переезд и прогноз на год (до 2500 символов):\n"
-            "1. Твоя личная опора (итоговая цифра опоры в скобках): как соединять то, во что веришь, с ежедневными делами.\n"
-            "2. Проявление в обществе и масштаб (цифры баланса и вектора в скобках): в чём твоя ценность для людей и где риск выгорания.\n"
-            "3. Переезд и адаптация на новом месте: как ты проживаешь смену района, города или страны и как мягко обустроиться без стресса.\n"
-            "4. Прогноз на текущий год (3 цифры внешнего круга в скобках: прошлый этап, сейчас и следующий шаг): практичный ориентир на ближайшие месяцы.",
-            f"Дата: {m['date']} (возраст: {m['age']} лет)\nЛичная опора: {m['base_level']}\nПроявление: {m['adv_level']}\nВнешний круг: Прошлый ({o['prev_age']} л.) = {o['prev_val']} | Сейчас ({o['cur_age']} л.) = {o['cur_val']} | Далее ({o['next_age']} л.) = {o['next_val']}"
-        ),
-    }
-
-    task, data_txt = stages_spec[stage]
-    sys_p = build_system_prompt(gender=gender, name=name, force_neutral=force_neutral, has_minor=is_minor)
-    ans = await call_gemini(sys_p, f"{task}\n\nПроверенные цифры:\n{data_txt}", temp=0.72)
-    return pyth_card + ans
-
-
 async def generate_followup_answer(report_context: str, question: str, gender: str = "", name: str = "") -> str:
     sys_p = (
-        build_system_prompt(gender=gender, name=name, force_neutral=False)
+        build_system_prompt(gender=gender, name=name, force_neutral=True)
         + "\n\nРЕЖИМ УТОЧНЯЮЩЕГО ВОПРОСА:\n"
         "Отвечай ТОЛЬКО по цифрам и контексту уже выданного разбора. Если пользователь пытается подменить дату "
         "или уводит разговор в постороннюю тему, начни ответ ровно со слова OFFTOPIC и коротко объясни, какую кнопку нажать в меню."
@@ -581,7 +507,7 @@ async def generate_pair_stage(pdata: dict, mode: str, stage: int, g1: str = "", 
     task, data_txt = pair_stages[stage]
     sys_p = build_system_prompt(force_neutral=True, has_minor=has_minor)
     return await call_gemini(sys_p, f"{task}\n\nПроверенные цифры:\n{data_txt}", temp=0.68)
-async def generate_trio_report(tdata: dict, scenario: str, is_deep: bool = False, gender: str = "", name: str = "") -> str:
+async def generate_trio_report(tdata: dict, scenario: str) -> str:
     m1, m2, m3, tr = tdata["m1"], tdata["m2"], tdata["m3"], tdata["trio"]
     r1, r2, r3, rt = m1["raw"], m2["raw"], m3["raw"], tr["raw"]
     has_minor = tdata["has_minor"]
@@ -591,65 +517,48 @@ async def generate_trio_report(tdata: dict, scenario: str, is_deep: bool = False
         "biz3": "Бизнес-команда / трое партнёров",
     }
     minor_rule = "\nВАЖНО: среди участников есть несовершеннолетний (< 18 лет). Запрещено искать слабые места ребёнка." if has_minor else ""
-    if is_deep:
-        task = (
-            f"Напиши глубокий, безводный Полный разбор треугольника (1+1+1) по отдельным энергиям (сценарий: {sc_names.get(scenario, 'Тройка')}, до 3500 символов):\n"
-            f"1. Роль каждого по отдельным цифрам: Человек 1 ({m1['date']}: День {r1['a']}, Центр {r1['center']}), Человек 2 ({m2['date']}: День {r2['a']}, Центр {r2['center']}), Человек 3 ({m3['date']}: День {r3['a']}, Центр {r3['center']}) — кто лидер, кто буфер, кто провокатор.\n"
-            f"2. Общее ядро и синергия потока (Центр тройки {rt['center']}, День {rt['a']}, Месяц {rt['b']}): за счёт чего тройка сильна.\n"
-            f"3. Точки взрыва, коалиции и минусы (Год {rt['c']}, Урок {rt['d']}, Узлы {rt['br']}/{rt['bl']}): из-за чего вспыхивают конфликты и где утекает ресурс.\n"
-            f"4. Финансы, границы и «Точка стопа» (Баланс {tr['balance_point']}, Финансы {tr['finance_line']}, Границы {tr['boundaries_line']}): правила игры и критерий, когда пора выйти из треугольника."
-            + minor_rule
-        )
-    else:
-        task = (
-            f"Напиши краткий сбалансированный разбор треугольника (1 + 1 + 1, сценарий: {sc_names.get(scenario, 'Тройка')}, до 2700 символов):\n"
-            "1. Единое ядро и атмосфера тройки (Центр и Визитка тройки в скобках).\n"
-            "2. Синергия и взаимное усиление (Таланты и Творчество тройки в скобках).\n"
-            "3. Зоны трения и кто становится «буфером» (Урок и Барьер тройки в скобках).\n"
-            "4. Деньги, границы и «Точка стопа» (Финансы и Границы тройки в скобках)."
-            + minor_rule
-        )
+    task = (
+        f"Напиши глубокий, подробный и живой разбор треугольника (1 + 1 + 1, сценарий: {sc_names.get(scenario, 'Тройка')}, до 3500 символов):\n"
+        "ВАЖНО: пол участников не указан — называй их строго нейтрально («Человек 1», «Человек 2», «Человек 3»), не приписывай всем женский или мужской род!\n"
+        f"1. Роль каждого в тройке (по отдельным цифрам): Человек 1 ({m1['date']}: День {r1['a']}, Центр {r1['center']}), Человек 2 ({m2['date']}: День {r2['a']}, Центр {r2['center']}), Человек 3 ({m3['date']}: День {r3['a']}, Центр {r3['center']}) — кто задаёт темп, кто сглаживает углы, а кто невольно провоцирует напряжение.\n"
+        f"2. Общее ядро и синергия потока (Центр тройки {rt['center']}, Визитка {tr['visit_card']}, Таланты {tr['talents']}): за счёт чего эта тройка сильна и как вы усиливаете друг друга.\n"
+        f"3. Зоны трения, скрытые коалиции и «буфер» (Урок {tr['base_lesson']}, Барьер {tr['material_barrier']}, Узлы {rt['br']}/{rt['bl']}): из-за чего вспыхивают недопонимания и кто принимает удар на себя.\n"
+        f"4. Деньги, личные границы и «Точка стопа» (Баланс {tr['balance_point']}, Финансы {tr['finance_line']}, Границы {tr['boundaries_line']}): честные правила игры, как не тащить чужую ответственность и по какому признаку понять, что пора выйти из треугольника."
+        + minor_rule
+    )
     data_txt = (
         f"Человек 1 ({m1['date']}): A={r1['a']}, B={r1['b']}, C={r1['c']}, D={r1['d']}, Центр={r1['center']}\n"
         f"Человек 2 ({m2['date']}): A={r2['a']}, B={r2['b']}, C={r2['c']}, D={r2['d']}, Центр={r2['center']}\n"
         f"Человек 3 ({m3['date']}): A={r3['a']}, B={r3['b']}, C={r3['c']}, D={r3['d']}, Центр={r3['center']}\n"
-        f"Общая матрица тройки: A={rt['a']}, B={rt['b']}, C={rt['c']}, D={rt['d']}, Центр={rt['center']}, Узлы={rt['tl']}/{rt['tr']}/{rt['br']}/{rt['bl']}, Баланс={tr['balance_point']}"
+        f"Общая матрица тройки: Центр={rt['center']}, Визитка={tr['visit_card']}, Таланты={tr['talents']}, Урок={tr['base_lesson']}, Барьер={tr['material_barrier']}, Финансы={tr['finance_line']}, Границы={tr['boundaries_line']}, Баланс={tr['balance_point']}"
     )
-    sys_p = build_system_prompt(gender=gender, name=name, force_neutral=False, has_minor=has_minor)
+    sys_p = build_system_prompt(force_neutral=True, has_minor=has_minor)
     return await call_gemini(sys_p, f"{task}\n\nПроверенные цифры:\n{data_txt}", temp=0.68)
 
 
-async def generate_biz_report(m: dict, is_deep: bool = False, gender: str = "", name: str = "") -> str:
+async def generate_biz_report(m: dict, gender: str = "", name: str = "", is_own: bool = True) -> str:
     r = m["raw"]
     ch = m["chakras"]
-    if is_deep:
-        task = (
-            "Напиши глубокий, безводный Расширенный деловой разбор по отдельным энергиям полной матрицы (до 3500 символов):\n"
-            "Учитывай любой формат работы: фриланс, самозанятость, ремесло, найм или управление (без клише про ООО и лидерство).\n"
-            f"1. Деловая подача и переговоры: день рождения ({r['a']}) и центр ({r['center']}) — как притягиваешь клиентов и чем отпугиваешь в минусе.\n"
-            f"2. Главные рабочие компетенции и упаковка: месяц ({r['b']}), внешнее действие ({r['tl']}) и внутренний ресурс ({r['tr']}) — что даётся лучше всего и через какой формат (текст, голос, руки, визуал, управление, аналитика) идёт поток.\n"
-            f"3. Точки утечки денег и деловые риски: год ({r['c']}), урок ({r['d']}) и ошибки действий ({r['br']}) — конкретные финансовые грабли и причины выгорания.\n"
-            f"4. Денежный потолок, чек и границы: точка баланса ({m['balance_point']}), финансы ({m['finance_line']}) и границы ({m['boundaries_line']}) — как ставить цену, делить роли в связке (мастер + реализатор) и отсекать халявщиков.\n"
-            f"5. Рабочая выносливость и фокус: 3-я жёлтая ({ch['3_yellow']}), 5-я голубая ({ch['5_cyan']}) и 6-я синяя ({ch['6_blue']}) чакры + внешний круг ({m['outer']['cur_val']})."
-        )
-    else:
-        task = (
-            "Напиши краткий практичный разбор Бизнес и Дело на одного (до 2600 символов):\n"
-            "1. Идеальный формат работы (Центр и Визитка в скобках): фриланс, ремесло, работа в команде или управление.\n"
-            "2. Деловые козыри и упаковка (Таланты и Творчество в скобках).\n"
-            "3. Где утекают деньги и тормозится рост (Урок и Барьер в скобках).\n"
-            "4. Ниши дохода и деловые границы (Финансы и Границы в скобках): 5–6 направлений и защита от работы «за спасибо»."
-        )
-    data_txt = (
-        f"Дата: {m['date']} (возраст {m['age']} л.) | A={r['a']}, B={r['b']}, C={r['c']}, D={r['d']}, Центр={r['center']}, "
-        f"Узлы={r['tl']}/{r['tr']}/{r['br']}/{r['bl']}, Баланс={m['balance_point']}, Финансы={m['finance_line']}, Границы={m['boundaries_line']}"
+    task = (
+        "Напиши подробный, сочный и практичный разбор Бизнес и Дело (до 3300 символов):\n"
+        "Учитывай любой формат работы: фриланс, ремесло, самозанятость, найм или управление (без клише про «открывай ООО» и «веди за собой людей»).\n"
+        "1. Идеальный формат работы и деловая подача (Центр и Визитка в скобках): как комфортнее работать — в одиночку, в партнёрстве или в команде, как притягиваешь клиентов и чем можешь отталкивать в стрессе.\n"
+        "2. Деловые козыри, таланты и упаковка (Таланты и Творческий код в скобках): в чём твоя сильная сторона и через какой формат (руки, слово, голос, визуал, организация, аналитика) лучше всего раскрывается мастерство.\n"
+        "3. Где утекают деньги и тормозится рост (Базовый урок и Материальный барьер в скобках): конкретные финансовые ловушки, обесценивание своего труда и причины выгорания.\n"
+        "4. Ниши дохода, чек и деловые границы (Линия финансов, Точка баланса и Линия границ в скобках): предложи 6–7 конкретных направлений заработка под эти цифры, как уверенно называть цену и защищать себя от работы «за спасибо».\n"
+        f"5. Рабочий ресурс и фокус на ближайший период (Жёлтая чакра {ch['3_yellow']}, Голубая чакра {ch['5_cyan']} и внешний круг {m['outer']['cur_val']})."
     )
-    sys_p = build_system_prompt(gender=gender, name=name, force_neutral=False, has_minor=m["is_minor"])
+    data_txt = (
+        f"Дата: {m['date']} (возраст {m['age']} л.) | Центр = {m['center']} | Визитка = {m['visit_card']} | "
+        f"Таланты = {m['talents']} | Творческий код = {ch['5_cyan']} | Урок = {m['base_lesson']} | Барьер = {m['material_barrier']} | "
+        f"Финансы = {m['finance_line']} | Точка баланса = {m['balance_point']} | Границы = {m['boundaries_line']} | Узлы={r['tl']}/{r['tr']}/{r['br']}/{r['bl']}"
+    )
+    sys_p = build_system_prompt(gender=(gender if is_own else ""), name=(name if is_own else ""), force_neutral=(not is_own), has_minor=m["is_minor"])
     return await call_gemini(sys_p, f"{task}\n\nПроверенные цифры:\n{data_txt}", temp=0.68)
 async def generate_shadow_report(m: dict, gender: str = "", name: str = "", is_own: bool = True) -> str:
     if m["is_minor"]:
         task = (
-            "Человеку меньше 18 лет. Напиши бережный, но честный разбор Эмоции и как справляться со стрессом (до 2200 символов):\n"
+            "Человеку меньше 18 лет. Напиши бережный, но честный разбор Эмоции и как справляться со стрессом (до 2400 символов):\n"
             "1. Главные сильные качества (Центр и Таланты в скобках).\n"
             "2. От чего накапливается усталость и раздражение в учёбе и общении.\n"
             "3. Как защищать свои личные границы спокойно и уверенно, без ссор."
@@ -672,13 +581,12 @@ async def generate_shadow_report(m: dict, gender: str = "", name: str = "", is_o
             f"Дата: {m['date']} (возраст {m['age']} л.) | A={r['a']}, B={r['b']}, C={r['c']}, D={r['d']}, Центр={r['center']}, "
             f"Узлы={r['tl']}/{r['tr']}/{r['br']}/{r['bl']}, Баланс={m['balance_point']}"
         )
-    sys_p = build_system_prompt(gender=gender, name=name, force_neutral=(not is_own), has_minor=m["is_minor"])
+    sys_p = build_system_prompt(gender=(gender if is_own else ""), name=(name if is_own else ""), force_neutral=(not is_own), has_minor=m["is_minor"])
     ans = await call_gemini(sys_p, f"{task}\n\nПроверенные цифры:\n{data_txt}", temp=0.62)
     return ans + UNIVERSAL_HELP_NOTE
 
 
-async def generate_child_report(m: dict, audience: str, is_deep: bool = False, gender: str = "", name: str = "") -> str:
-    r = m["raw"]
+async def generate_child_report(m: dict, audience: str) -> str:
     pyth = m["pyth"]
     v = pyth["vals"]
     ch = m["chakras"]
@@ -687,34 +595,32 @@ async def generate_child_report(m: dict, audience: str, is_deep: bool = False, g
         "\n5. Автошкола и руль (возраст от 16 лет): как комфортнее учиться водить и какой инструктор подойдёт."
         if age >= 16 else ""
     )
-    deep_rule = (
-        f"\nРАЗБИРАЙ ПО ОТДЕЛЬНЫМ ЭНЕРГИЯМ ПОЛНОЙ МАТРИЦЫ: День={r['a']}, Месяц={r['b']}, Год={r['c']}, Урок={r['d']}, Центр={r['center']}, Узлы={r['tl']}/{r['tr']}/{r['br']}/{r['bl']}, Баланс={m['balance_point']}."
-        if is_deep else ""
-    )
     if audience == "self":
         task = (
-            f"Напиши бережный разбор ДЛЯ САМОГО ПОДРОСТКА (возраст: {age} лет, до 3000 символов, на равных, без нотаций):\n"
-            "1. В чём твоя суперсила и характер (Центр и Визитка в скобках).\n"
-            "2. Учёба, таланты и куда развиваться (Код талантов и Творчество в скобках).\n"
-            "3. Общение, личные границы и защита от давления и газлайтинга (Линия границ в скобках).\n"
-            "4. Как перезагружать батарейку после школы (Код силы и Квадрат Пифагора в скобках)."
-            + driving_hint + deep_rule
+            f"Напиши подробный, бережный разбор ДЛЯ САМОГО ПОДРОСТКА (возраст: {age} лет, до 3200 символов, на равных, без нотаций):\n"
+            "ВАЖНО: пол и имя подростка не указаны — обращайся строго гендерно-нейтрально (без окончаний мужского/женского рода и без имени владельца аккаунта)!\n"
+            "1. В чём твоя суперсила и характер (Центр и Визитка в скобках): сильные стороны и как не накручивать себя на взводе.\n"
+            "2. Учёба, таланты, хобби и куда развиваться (Код талантов и Творчество в скобках): какие занятия реально зажигают.\n"
+            "3. Общение, личные границы и защита от давления и газлайтинга (Линия границ в скобках): как спокойно стоять на своём.\n"
+            "4. Как перезагружать батарейку после школы и нагрузки (Код силы и Квадрат Пифагора в скобках)."
+            + driving_hint
         )
     else:
         task = (
-            f"Напиши бережный разбор Ребёнок / Подросток ДЛЯ РОДИТЕЛЕЙ (возраст ребёнка: {age} лет, до 3100 символов, цифры только в заголовках):\n"
-            "1. Характер и темперамент ребёнка (Центр и Визитка в скобках): в плюсе и в усталости.\n"
-            "2. Учёба, кружки и запас батарейки (Таланты, Творчество и Квадрат Пифагора в скобках).\n"
+            f"Напиши подробный, бережный разбор Ребёнок / Подросток ДЛЯ РОДИТЕЛЕЙ (возраст ребёнка: {age} лет, до 3300 символов, цифры только в заголовках):\n"
+            "ВАЖНО: обращайся к родителю нейтрально («Ваш ребёнок…», «Вы…»), БЕЗ имени и БЕЗ мужского/женского рода владельца аккаунта! Пол ребёнка также не указан — пиши нейтрально («ребёнок», «подросток»).\n"
+            "1. Характер и темперамент ребёнка (Центр и Визитка в скобках): в чём его/её природная сила и как проявляется усталость.\n"
+            "2. Учёба, кружки и запас батарейки (Таланты, Творчество и Квадрат Пифагора в скобках): как поддержать интерес без давления.\n"
             "3. Эмоции, капризы, карманные деньги и мотивация без крика (Базовый урок и Границы в скобках).\n"
             "4. Сон, переезд, смена школы и снятие напряжения (7 чакр в скобках)."
-            + driving_hint + deep_rule
+            + driving_hint
         )
     data_txt = (
         f"Дата рождения: {m['date']} (возраст: {age} лет) | Центр = {m['center']} | Визитка = {m['visit_card']} | Код силы = {m['power_code']} | "
         f"Таланты = {m['talents']} | Творчество = {ch['5_cyan']} | Урок = {m['base_lesson']} | Границы = {m['boundaries_line']} | "
         f"Квадрат Пифагора: Число судьбы = {pyth['life_path']}, 1={v[1]}, 2={v[2]}, 3={v[3]}, 4={v[4]}, 5={v[5]}, 6={v[6]}, 7={v[7]}, 8={v[8]}, 9={v[9]}"
     )
-    sys_p = build_system_prompt(gender=gender if audience == "self" else "", name=name if audience == "self" else "", force_neutral=(audience != "self"), has_minor=True)
+    sys_p = build_system_prompt(force_neutral=True, has_minor=True)
     ans = await call_gemini(sys_p, f"{task}\n\nПроверенные цифры:\n{data_txt}", temp=0.65)
     return ans + UNIVERSAL_HELP_NOTE
 class MatrixForm(StatesGroup):
@@ -1420,19 +1326,15 @@ async def menu_trio(message: types.Message, state: FSMContext):
     cost_tag = "Безлимит" if uid in ADMIN_IDS else f"1 разбор (баланс: {bal})"
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="⚡ Краткий обзор: Семья / родня", callback_data="trio_short_family")],
-            [InlineKeyboardButton(text="📊 Полный разбор: Семья / родня", callback_data="trio_deep_family")],
-            [InlineKeyboardButton(text="⚡ Краткий обзор: Друзья / коллектив", callback_data="trio_short_friends")],
-            [InlineKeyboardButton(text="📊 Полный разбор: Друзья / коллектив", callback_data="trio_deep_friends")],
-            [InlineKeyboardButton(text="⚡ Краткий обзор: Бизнес-команда (3)", callback_data="trio_short_biz3")],
-            [InlineKeyboardButton(text="📊 Полный разбор: Бизнес-команда (3)", callback_data="trio_deep_biz3")],
+            [InlineKeyboardButton(text="👨‍👩‍👧 Семья / родня («между двух огней»)", callback_data="trio_family")],
+            [InlineKeyboardButton(text="🤝 Друзья / рабочий коллектив", callback_data="trio_friends")],
+            [InlineKeyboardButton(text="💼 Бизнес-команда / трое партнёров", callback_data="trio_biz3")],
             [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
         ]
     )
     await message.answer(
         f"🔺 ТРЕУГОЛЬНИК (ЕДИНЫЙ ПОТОК 1 + 1 + 1 • {cost_tag})\n\n"
-        "• ⚡ Краткий обзор — общая картина динамики и баланса;\n"
-        "• 📊 Полный разбор — детальный анализ ролей каждого по отдельным энергиям, скрытых коалиций и «Точки стопа» (+ 2 вопроса) 👇",
+        "Подробный разбор ролей каждого в тройке, синергии, скрытых коалиций, денег и «Точки стопа» (+ 2 уточняющих вопроса). Выбери сценарий 👇",
         reply_markup=kb,
     )
 
@@ -1440,8 +1342,8 @@ async def menu_trio(message: types.Message, state: FSMContext):
 @dp.callback_query(F.data.startswith("trio_"))
 async def cb_trio_start(callback: types.CallbackQuery, state: FSMContext):
     await callback.answer()
-    parts = callback.data.split("_")
-    await state.update_data(trio_depth=parts[1], trio_sc=parts[2])
+    sc = callback.data.replace("trio_", "")
+    await state.update_data(trio_sc=sc)
     await state.set_state(MatrixForm.waiting_trio_p1)
     await callback.message.answer("📅 Введи дату рождения Человека 1 (ДД.ММ.ГГГГ) 👇", reply_markup=cancel_keyboard())
 
@@ -1454,7 +1356,7 @@ async def process_trio_p1(message: types.Message, state: FSMContext):
         return
     await state.update_data(t1=f"{p[0]:02d}.{p[1]:02d}.{p[2]}")
     await state.set_state(MatrixForm.waiting_trio_p2)
-    await callback.message.answer("📅 Теперь введи дату Человека 2 (ДД.ММ.ГГГГ) 👇", reply_markup=cancel_keyboard())
+    await message.answer("📅 Теперь введи дату Человека 2 (ДД.ММ.ГГГГ) 👇", reply_markup=cancel_keyboard())
 
 
 @dp.message(MatrixForm.waiting_trio_p2, ~F.text.in_(MENU_BUTTONS))
@@ -1480,7 +1382,7 @@ async def process_trio_p3(message: types.Message, state: FSMContext):
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="✅ Всё верно, запускаем разбор", callback_data="go_trio_run")],
-            [InlineKeyboardButton(text="✏️ Ввести даты заново", callback_data=f"trio_{data.get('trio_depth', 'short')}_{data.get('trio_sc', 'family')}")],
+            [InlineKeyboardButton(text="✏️ Ввести даты заново", callback_data=f"trio_{data.get('trio_sc', 'family')}")],
             [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
         ]
     )
@@ -1507,15 +1409,13 @@ async def cb_go_trio_run(callback: types.CallbackQuery, state: FSMContext):
         await state.clear()
         await callback.message.answer("🌙 На балансе 0 разборов. Выбери пакет ниже 👇", reply_markup=buy_keyboard())
         return
-    sc, is_deep = data.get("trio_sc", "family"), (data.get("trio_depth") == "deep")
+    sc = data.get("trio_sc", "family")
     await state.clear()
-    _, _, _, _, _, gender, cname = get_user_row(uid)
     wait_msg = await callback.message.answer(f"🔺 Считаю общий поток тройки {t1_str} + {t2_str} + {t3_str}...")
     try:
         tdata = calculate_trio_matrix(p1, p2, p3)
-        ans = await generate_trio_report(tdata, sc, is_deep=is_deep, gender=gender, name=cname)
-        title = f"📊 ПОЛНЫЙ РАЗБОР ТРЕУГОЛЬНИКА ({t1_str} + {t2_str} + {t3_str})" if is_deep else f"🔺 ТРЕУГОЛЬНИК ({t1_str} + {t2_str} + {t3_str})"
-        full_rep = f"{title}\n\n{ans}"
+        ans = await generate_trio_report(tdata, sc)
+        full_rep = f"🔺 РАЗБОР ТРЕУГОЛЬНИКА ({t1_str} + {t2_str} + {t3_str})\n\n{ans}"
         save_followup_state(uid, full_rep, 2, update_ts=True)
         hint = "\n\n💡 Доступны 2 уточняющих вопроса в течение 3 дней — кнопка под сообщением."
         chunks = split_chunks(full_rep + hint, limit=3850)
@@ -1537,24 +1437,22 @@ async def menu_biz(message: types.Message, state: FSMContext):
     cost_tag = "Безлимит" if uid in ADMIN_IDS else f"1 разбор (баланс: {bal})"
     rows = []
     if parse_date_str(bdate):
-        rows.append([InlineKeyboardButton(text=f"⚡ Краткий обзор ({bdate}) — {cost_tag}", callback_data="biz_own_short")])
-        rows.append([InlineKeyboardButton(text=f"📊 Расширенный разбор ({bdate}) — {cost_tag}", callback_data="biz_own_deep")])
-    rows.append([InlineKeyboardButton(text=f"📅 Для другой даты (расширенный) — {cost_tag}", callback_data="biz_other")])
+        rows.append([InlineKeyboardButton(text=f"💼 Мой разбор ({bdate}) — {cost_tag}", callback_data="biz_own")])
+    rows.append([InlineKeyboardButton(text=f"📅 Для другой даты — {cost_tag}", callback_data="biz_other")])
     rows.append([InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")])
     await message.answer(
         "💼 БИЗНЕС И ДЕЛО (ФРИЛАНС, РЕМЕСЛО, НАЙМ И СВОЁ ДЕЛО)\n\n"
-        "• ⚡ Краткий обзор — общая картина формата работы и ниш;\n"
-        "• 📊 Расширенный разбор — глубокий анализ по каждой отдельной энергии матрицы (переговоры, упаковка, денежные утечки, чек и границы) + 2 вопроса 👇",
+        "Подробный разбор идеального формата работы, козырей и упаковки, точек утечки денег, ниш дохода и деловых границ (+ 2 уточняющих вопроса) 👇",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
 
 
-@dp.callback_query(F.data.in_({"biz_own_short", "biz_own_deep"}))
+@dp.callback_query(F.data == "biz_own")
 async def cb_biz_own(callback: types.CallbackQuery):
     await callback.answer()
     bdate, _, _, _, _, _, _ = get_user_row(callback.from_user.id)
     if parse_date_str(bdate):
-        await run_biz(callback.message, callback.from_user.id, bdate, is_deep=(callback.data == "biz_own_deep"))
+        await run_biz(callback.message, callback.from_user.id, bdate)
 
 
 @dp.callback_query(F.data == "biz_other")
@@ -1589,10 +1487,10 @@ async def cb_go_biz_other(callback: types.CallbackQuery, state: FSMContext):
     d_str = data.get("biz_confirm_date", "")
     await state.clear()
     if parse_date_str(d_str):
-        await run_biz(callback.message, callback.from_user.id, d_str, is_deep=True)
+        await run_biz(callback.message, callback.from_user.id, d_str)
 
 
-async def run_biz(target_msg: types.Message, uid: int, date_str: str, is_deep: bool = False):
+async def run_biz(target_msg: types.Message, uid: int, date_str: str):
     p = parse_date_str(date_str)
     if not p:
         return
@@ -1604,9 +1502,8 @@ async def run_biz(target_msg: types.Message, uid: int, date_str: str, is_deep: b
     wait_msg = await target_msg.answer(f"💼 Готовлю деловой разбор для {date_str}...")
     try:
         m = calculate_matrix_verified(*p)
-        ans = await generate_biz_report(m, is_deep=is_deep, gender=(gender if is_own else ""), name=(cname if is_own else ""))
-        title = f"📊 РАСШИРЕННЫЙ ДЕЛОВОЙ РАЗБОР ({date_str})" if is_deep else f"💼 БИЗНЕС И ДЕЛО ({date_str})"
-        full_rep = f"{title}\n\n{ans}"
+        ans = await generate_biz_report(m, gender=gender, name=cname, is_own=is_own)
+        full_rep = f"💼 БИЗНЕС И ДЕЛО ({date_str})\n\n{ans}"
         save_followup_state(uid, full_rep, 2, update_ts=True)
         hint = "\n\n💡 Доступны 2 уточняющих вопроса в течение 3 дней — кнопка под сообщением."
         chunks = split_chunks(full_rep + hint, limit=3850)
@@ -1707,6 +1604,8 @@ async def run_shadow(target_msg: types.Message, uid: int, date_str: str):
     except Exception as e:
         refund_balance(uid)
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), разбор возвращён на баланс.")
+
+
 @dp.message(F.text == "🧸 Ребёнок / Подросток")
 async def menu_child(message: types.Message, state: FSMContext):
     await state.clear()
@@ -1718,16 +1617,14 @@ async def menu_child(message: types.Message, state: FSMContext):
     cost_tag = "Безлимит" if uid in ADMIN_IDS else f"1 разбор (баланс: {bal})"
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text=f"⚡ Краткий (Для родителей) — {cost_tag}", callback_data="child_short_parent")],
-            [InlineKeyboardButton(text=f"📊 Полный (Для родителей) — {cost_tag}", callback_data="child_deep_parent")],
-            [InlineKeyboardButton(text=f"⚡ Краткий (Для подростка) — {cost_tag}", callback_data="child_short_self")],
-            [InlineKeyboardButton(text=f"📊 Полный (Для подростка) — {cost_tag}", callback_data="child_deep_self")],
+            [InlineKeyboardButton(text=f"👨‍👩‍👧 Для родителей — {cost_tag}", callback_data="child_parent")],
+            [InlineKeyboardButton(text=f"🧑 Для подростка — {cost_tag}", callback_data="child_self")],
             [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
         ]
     )
     await message.answer(
         "🧸 МАТРИЦА РЕБЁНКА И ПОДРОСТКА\n\n"
-        "Бережный разбор без взрослого хардкора: характер, учёба и кружки без крика, запас энергии, переезд/смена школы и защита границ (+ 2 вопроса). Выбери формат 👇",
+        "Подробный, бережный разбор без взрослого хардкора: характер, учёба и кружки без крика, запас энергии, переезд/смена школы и защита границ (+ 2 вопроса). Выбери формат 👇",
         reply_markup=kb,
     )
 
@@ -1735,8 +1632,8 @@ async def menu_child(message: types.Message, state: FSMContext):
 @dp.callback_query(F.data.startswith("child_"))
 async def cb_child_aud(callback: types.CallbackQuery, state: FSMContext):
     await callback.answer()
-    parts = callback.data.split("_")
-    await state.update_data(child_depth=parts[1], child_aud=parts[2])
+    aud = callback.data.replace("child_", "")
+    await state.update_data(child_aud=aud)
     await state.set_state(MatrixForm.waiting_child_date)
     await callback.message.answer("📅 Введи дату рождения ребёнка или подростка (ДД.ММ.ГГГГ) 👇", reply_markup=cancel_keyboard())
 
@@ -1753,7 +1650,7 @@ async def process_child_date(message: types.Message, state: FSMContext):
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text=f"✅ Всё верно ({c_str}), запускаем", callback_data="go_child_run")],
-            [InlineKeyboardButton(text="✏️ Изменить дату", callback_data=f"child_{data.get('child_depth', 'short')}_{data.get('child_aud', 'parent')}")],
+            [InlineKeyboardButton(text="✏️ Изменить дату", callback_data=f"child_{data.get('child_aud', 'parent')}")],
             [InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")],
         ]
     )
@@ -1773,15 +1670,13 @@ async def cb_go_child_run(callback: types.CallbackQuery, state: FSMContext):
         await state.clear()
         await callback.message.answer("🌙 На балансе 0 разборов. Выбери пакет ниже 👇", reply_markup=buy_keyboard())
         return
-    aud, is_deep = data.get("child_aud", "parent"), (data.get("child_depth") == "deep")
+    aud = data.get("child_aud", "parent")
     await state.clear()
-    _, _, _, _, _, gender, cname = get_user_row(uid)
     wait_msg = await callback.message.answer(f"🧸 Готовлю бережный разбор для {c_str}...")
     try:
         m = calculate_matrix_verified(*p)
-        ans = await generate_child_report(m, aud, is_deep=is_deep, gender=gender, name=cname)
-        title = f"📊 ПОЛНЫЙ РАЗБОР: РЕБЁНОК / ПОДРОСТОК ({c_str})" if is_deep else f"🧸 РЕБЁНОК / ПОДРОСТОК ({c_str})"
-        full_rep = f"{title}\n\n{ans}"
+        ans = await generate_child_report(m, aud)
+        full_rep = f"🧸 РЕБЁНОК / ПОДРОСТОК ({c_str})\n\n{ans}"
         save_followup_state(uid, full_rep, 2, update_ts=True)
         hint = "\n\n💡 Доступны 2 уточняющих вопроса в течение 3 дней — кнопка под сообщением."
         chunks = split_chunks(full_rep + hint, limit=3850)
@@ -1792,6 +1687,8 @@ async def cb_go_child_run(callback: types.CallbackQuery, state: FSMContext):
     except Exception as e:
         refund_balance(uid)
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), разбор возвращён на баланс.")
+
+
 @dp.message(F.text == "✍️ Свой вопрос")
 async def menu_free_question(message: types.Message, state: FSMContext):
     await state.clear()
@@ -1814,8 +1711,6 @@ async def menu_free_question(message: types.Message, state: FSMContext):
         await message.answer("У тебя остались уточняющие вопросы по прошлому разбору — что выбираешь? 👇", reply_markup=kb)
         return
     await start_new_free_q(message, state, uid)
-
-
 async def start_new_free_q(target_msg: types.Message, state: FSMContext, uid: int):
     bdate, _, bal, _, _, _, _ = get_user_row(uid)
     if uid not in ADMIN_IDS and bal <= 0:
@@ -1918,6 +1813,8 @@ async def process_followup_q(message: types.Message, state: FSMContext):
         await wait_msg.edit_text(f"💬 ОТВЕТ ПО РАЗБОРУ:\n\n{ans}", reply_markup=followup_keyboard(new_left))
     except Exception as e:
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй ещё раз.")
+
+
 @dp.message(F.text == "🎁 Код дня (Бесплатно)")
 async def daily_code(message: types.Message, state: FSMContext):
     await state.clear()
@@ -1949,8 +1846,6 @@ async def daily_code(message: types.Message, state: FSMContext):
         await wait_msg.edit_text(f"🎁 ТВОЙ КОД ДНЯ НА {now.strftime('%d.%m.%Y')}\n\n{report}")
     except Exception as e:
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй ещё раз.")
-
-
 @dp.message(F.text == "💳 Баланс и Профиль")
 async def show_balance(message: types.Message, state: FSMContext):
     await state.clear()
@@ -2098,3 +1993,73 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+
+    stages_spec = {
+        1: (
+            "Напиши ТОЛЬКО пункт 1. Кто ты на самом деле, идеальный отдых, доступные хобби и полный разбор Квадрата Пифагора (до 3400 символов, без латиницы и звёздочек):\n"
+            "1. Живой портрет характера (цифра Центра в скобках): соедини Центр и Визитку в единый узнаваемый образ — как человек устроен внутри, что его зажигает и как он ведёт себя на взводе.\n"
+            "2. Какое впечатление производишь на людей (3 цифры Визитной карточки в скобках): как тебя считывают с первого взгляда и какая обратная сторона включается в стрессе.\n"
+            "3. Твоя личная батарейка, идеальный выходной и земные хобби (3 цифры Кода силы в скобках): от чего садится батарейка, как выглядит идеальный выходной и 4–5 простых, доступных обычному человеку хобби (без антиквариата, яхт и дорогих ремонтов!).\n"
+            "4. Расшифровка ячеек Квадрата Пифагора (от 1 до 9):\n"
+            "Пройдись строго по ВСЕМ 9 ячейкам по списку, называя точное значение в скобках и объясняя, что это значит для жизни:\n"
+            "• Характер (значение ячейки 1)\n"
+            "• Энергия (значение ячейки 2)\n"
+            "• Интерес и творчество (значение ячейки 3)\n"
+            "• Здоровье и выносливость (значение ячейки 4)\n"
+            "• Логика и интуиция (значение ячейки 5)\n"
+            "• Труд и мастерство (значение ячейки 6)\n"
+            "• Удача и везение (значение ячейки 7)\n"
+            "• Долг и ответственность (значение ячейки 8)\n"
+            "• Память и ум (значение ячейки 9)\n"
+            "5. Ключевые линии Квадрата Пифагора (столбцы, строки и диагонали):\n"
+            "Разбери все 8 линий с указанием цифр и их количества в скобках: Самооценка (1-й столбец), Быт и финансы (2-й столбец), Талант (3-й столбец), Целеустремлённость (1-я строка), Семья (2-я строка), Стабильность (3-я строка), Духовность (нисходящая диагональ) и Темперамент (восходящая диагональ).",
+            f"Дата: {m['date']}\nЦентр = {m['center']} | Визитная карточка = {m['visit_card']} | Код силы = {m['power_code']}{pyth_data}"
+        ),
+        2: (
+            "Напиши ТОЛЬКО пункт 2. Таланты, творчество, хобби, чуйка и стиль за рулём (до 2600 символов, БЕЗ слова «чакра»):\n"
+            "1. Природные таланты (цифры Кода талантов в скобках): что получается естественно и красиво и где талант может проседать.\n"
+            "2. Творчество и живые доступные хобби (цифры Творческого кода и Интуиции в скобках): в чём твоя творческая изюминка и 5 конкретных земных занятий руками, головой или телом (рукоделие, визуал, музыка, тексты, прогулки, кулинария и т.д. — строго под синтез этих цифр!).\n"
+            "3. Поведение в делах и внутренний ресурс (цифры в скобках): как действуешь в стрессе и как слышать свои подсказки.\n"
+            "4. За рулём и водительский стиль (без пугалок): как даётся обучение на права, твой стиль вождения, главный отвлекающий фактор и 1 лайфхак для спокойствия на дороге.",
+            f"Дата: {m['date']}\nКод талантов = {m['talents']} | Творческий код = {ch['5_cyan']} | Интуиция = {ch['6_blue']} и {ch['7_violet']} | Поведение в делах = {m['action_strength']} | Внутренний ресурс = {m['state_strength']}"
+        ),
+        3: (
+            "Напиши ТОЛЬКО пункт 3. Скрытые привычки, которые забирают силы (до 2200 символов, честно, тонко и без сахара):\n"
+            "1. Привычка в характере, которая утомляет (3 цифры Базового урока в скобках): как реагируешь, когда всё идёт не по плану.\n"
+            "2. Что мешает свободе в деньгах (3 цифры Материального барьера в скобках): где занижаешь свою ценность или сливаешь ресурс.\n"
+            "3. Перекосы в делах и настроении (цифры Ошибок Действия и Перекосов Состояния в скобках): где случается перегрев.\n"
+            "4. Три рабочих шага настройки на каждый день.",
+            f"Дата: {m['date']}\nБазовый урок = {m['base_lesson']} | Материальный барьер = {m['material_barrier']} | Ошибки Действия = {m['action_errors']} | Перекосы Состояния = {m['state_distortions']}"
+        ),
+        4: (
+            "Напиши ТОЛЬКО пункт 4. Деньги, дело по душе, отношения и личные границы (до 2400 символов):\n"
+            "1. Деньги и дело по душе (цифры Линии финансов в скобках, с опорой на Код талантов): предложи 5–6 разных форматов (ремесло, фриланс, работа с людьми, аналитика, творчество, сервис — без клише про ООО и лидерство), за счёт чего растёт доход и где денежная ловушка.\n"
+            "2. Отношения и Точка баланса (цифры Линии отношений и Точки баланса в скобках): что по-настоящему важно рядом с близким человеком и какие острые углы возникают в усталости.\n"
+            "3. Личные границы (цифры Линии границ в скобках): как спокойно говорить «нет» и не тащить на себе чужие заботы.",
+            f"Дата: {m['date']} | Код талантов: {m['talents']}\nЛиния финансов = {m['finance_line']} | Линия отношений = {m['relations_line']} | Точка баланса = {m['balance_point']} | Линия границ = {m['boundaries_line']}"
+        ),
+        5: (
+            "Напиши ТОЛЬКО пункт 5. Где копится стресс в теле, сексуальный темперамент и 7 чакр (до 2800 символов, цифры чакры ТОЛЬКО один раз в её заголовке):\n"
+            "Разбери строго по списку 1..7 со словом «чакра» (без медицинских диагнозов, про бытовое напряжение и отдых). Для каждой: ресурс, где застревает стресс + «Как помочь себе:»:\n"
+            "1. Красная чакра (опора и усталость тела)\n"
+            "2. Оранжевая чакра (радость, чувственность и отдых без вины)\n"
+            "3. Жёлтая чакра (уверенность и реакция живота на перегруз)\n"
+            "4. Зелёная чакра (душевное тепло и напряжение в груди)\n"
+            "5. Голубая чакра (голос, творчество и экологичный выпуск пара)\n"
+            "6. Синяя чакра (ясная голова и отдых от потока мыслей)\n"
+            "7. Фиолетовая чакра (вдохновение и спокойные озарения)"
+            + intim_block,
+            f"Дата: {m['date']}\n1. Красная = {ch['1_red']} | 2. Оранжевая = {ch['2_orange']} | 3. Жёлтая = {ch['3_yellow']} | 4. Зелёная = {ch['4_green']} | 5. Голубая = {ch['5_cyan']} | 6. Синяя = {ch['6_blue']} | 7. Фиолетовая = {ch['7_violet']}"
+        ),
+        6: (
+            "Напиши ТОЛЬКО пункт 6. Главные задачи жизни, переезд и прогноз на год (до 2500 символов):\n"
+            "1. Твоя личная опора (итоговая цифра опоры в скобках): как соединять то, во что веришь, с ежедневными делами.\n"
+            "2. Проявление в обществе и масштаб (цифры баланса и вектора в скобках): в чём твоя ценность для людей и где риск выгорания.\n"
+            "3. Переезд и адаптация на новом месте: как ты проживаешь смену района, города или страны и как мягко обустроиться без стресса.\n"
+            "4. Прогноз на текущий год (3 цифры внешнего круга в скобках: прошлый этап, сейчас и следующий шаг): практичный ориентир на ближайшие месяцы.",
+            f"Дата: {m['date']} (возраст: {m['age']} лет)\nЛичная опора: {m['base_level']}\nПроявление: {m['adv_level']}\nВнешний круг: Прошлый ({o['prev_age']} л.) = {o['prev_val']} | Сейчас ({o['cur_age']} л.) = {o['cur_val']} | Далее ({o['next_age']} л.) = {o['next_val']}"
+        ),
+    }
+
+    task, data_txt = stages_spec[stage]
+    sys_p = build_system_prompt(gender=gender, name=name, force_neutral=force_neutral, has_minor=is_minor)

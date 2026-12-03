@@ -736,6 +736,8 @@ class MatrixForm(StatesGroup):
     waiting_custom_name = State()
 
 
+SAVE_HINT = "\n\n📌 Совет: перешли этот разбор себе в «Избранное» в Telegram или сохрани в заметки, чтобы вернуться к нему в любой момент."
+
 MENU_BUTTONS = {
     "🎁 Код дня (Бесплатно)",
     "🧬 Личный разбор (6 пунктов)",
@@ -747,7 +749,6 @@ MENU_BUTTONS = {
     "✍️ Свой вопрос",
     "💳 Баланс и Профиль",
     "🌌 Наша экосистема",
-    "🕸 Ловцы снов",
 }
 
 STAGE_NAMES = {
@@ -776,7 +777,7 @@ def main_keyboard():
             [KeyboardButton(text="👥 Разбор пары (2 даты)"), KeyboardButton(text="🔺 Треугольник (1+1+1)")],
             [KeyboardButton(text="💼 Бизнес и Дело"), KeyboardButton(text="🌑 Теневой разбор")],
             [KeyboardButton(text="🧸 Ребёнок / Подросток"), KeyboardButton(text="✍️ Свой вопрос")],
-            [KeyboardButton(text="💳 Баланс и Профиль"), KeyboardButton(text="🌌 Наша экосистема"), KeyboardButton(text="🕸 Ловцы снов")],
+            [KeyboardButton(text="💳 Баланс и Профиль"), KeyboardButton(text="🌌 Наша экосистема")],
         ],
         resize_keyboard=True,
     )
@@ -796,13 +797,13 @@ def buy_keyboard():
 
 
 def ecosystem_keyboard():
-    rows = [
-        [InlineKeyboardButton(text="🔮 Таро и Сны с ИИ (расклады и сны)", url=TARO_BOT_URL)],
-        [InlineKeyboardButton(text="🕸 Авторские ловцы снов (мастерская)", url=DREAMCATCHERS_URL)],
-    ]
-    if PSY_BOT_URL:
-        rows.insert(1, [InlineKeyboardButton(text="🤍 Друг-отдушина (бережная поддержка)", url=PSY_BOT_URL)])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="🔮 Таро и Сны с ИИ (расклады и сны)", url=TARO_BOT_URL)],
+            [InlineKeyboardButton(text="🤍 Тёплый друг (ИИ-поддержка 24/7)", url=PSY_BOT_URL)],
+            [InlineKeyboardButton(text="🕸 Авторские ловцы снов (мастерская)", url=DREAMCATCHERS_URL)],
+        ]
+    )
 
 
 def gender_keyboard():
@@ -849,6 +850,26 @@ def get_user_row(user_id: int) -> tuple[str, str, int, int, str, str, str]:
     if not row:
         return "", "", 0, 0, "", "", ""
     return row[0] or "", row[1] or "", row[2] or 0, row[3] or 0, row[4] or "", row[5] or "", row[6] or ""
+
+
+def save_active_pair(user_id: int, p1: str, p2: str, mode: str, g1: str, g2: str):
+    payload = json.dumps({"p1": p1, "p2": p2, "mode": mode, "g1": g1, "g2": g2}, ensure_ascii=False)
+    cursor.execute("UPDATE users SET active_pair_json = ? WHERE user_id = ?", (payload, user_id))
+    conn.commit()
+
+
+def get_active_pair(user_id: int) -> dict | None:
+    cursor.execute("SELECT active_pair_json FROM users WHERE user_id = ?", (user_id,))
+    row = cursor.fetchone()
+    if not row or not row[0]:
+        return None
+    try:
+        data = json.loads(row[0])
+        if data.get("p1") and data.get("p2"):
+            return data
+    except Exception:
+        pass
+    return None
 
 
 def get_followup_state(user_id: int) -> tuple[str, int]:
@@ -898,6 +919,7 @@ def refund_balance(user_id: int):
 
 def gender_label(g: str) -> str:
     return {"female": "Женский 👩", "male": "Мужской 👨"}.get(g, "Не указан")
+
 def welcome_text(user_id: int) -> str:
     bdate, _, bal, _, _, gender, cname = get_user_row(user_id)
     bal_label = "Безлимит (Админ)" if user_id in ADMIN_IDS else f"{bal} шт."

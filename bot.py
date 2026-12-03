@@ -318,11 +318,8 @@ MINOR_SHIELD_PROMPT = """
 В разборе участвует несовершеннолетний. Сгладь все острые углы: никакого взрослого хардкора, тем интима/секса, пугалок и разбора «слабых мест» для давления. Говори бережно, с поддержкой, акцентируя сильные стороны, таланты, учёбу, общение и спокойное взросление."""
 
 UNIVERSAL_HELP_NOTE = (
-    "\n\n🤍 Помни: эта карта — твой личный навигатор, а не повод для претензий к близким. Ты отвечаешь только за свои реакции, выбор и границы. "
-    "Если пока сложно открыться живому человеку — попробуй сначала поговорить в чате с ИИ, задав ему роль бережного, внимательного слушателя без критики, чтобы спокойно разложить мысли. "
-    "А для глубокой проработки обратись к русскоязычному психологу (можно онлайн из любой страны) или на бесплатную линию психологической поддержки в твоём регионе (в РФ: 8-800-2000-122 для подростков и 8-800-333-44-34 для взрослых)."
+    "\n\n🤍 Помни: эта карта — твой личный навигатор, а не повод для претензий к близким. Ты отвечаешь только за свои реакции, выбор и границы."
 )
-
 
 def build_system_prompt(gender: str = "", name: str = "", force_neutral: bool = False, has_minor: bool = False) -> str:
     rules = []
@@ -353,16 +350,29 @@ def split_chunks(text: str, limit: int = 3850) -> list[str]:
         parts.append(cleaned)
     return parts
 async def call_gemini(sys_prompt: str, user_prompt: str, temp: float = 0.72, model_name: str = "google/gemini-2.5-flash") -> str:
-    resp = await ai_client.chat.completions.create(
-        model=model_name,
-        messages=[
-            {"role": "system", "content": sys_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
-        temperature=temp,
-    )
-    raw = resp.choices[0].message.content or ""
-    return re.sub(r"^#+\s*", "", raw, flags=re.MULTILINE).replace("**", "").strip()
+    candidates = [model_name, "google/gemini-3-flash-pre", "google/gemini-2.5-flash-lite"]
+    seen = []
+    for m in candidates:
+        if m not in seen:
+            seen.append(m)
+    last_err = None
+    for idx, mdl in enumerate(seen):
+        try:
+            resp = await ai_client.chat.completions.create(
+                model=mdl,
+                messages=[
+                    {"role": "system", "content": sys_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=temp,
+            )
+            raw = resp.choices[0].message.content or ""
+            return re.sub(r"^#+\s*", "", raw, flags=re.MULTILINE).replace("**", "").strip()
+        except Exception as e:
+            last_err = e
+            logging.warning(f"Model {mdl} failed ({e}), trying fallback..." if idx < len(seen) - 1 else f"All models failed: {e}")
+    raise last_err
+
 
 
 async def generate_personal_stage(m: dict, stage: int, gender: str = "", name: str = "", force_neutral: bool = False) -> str:

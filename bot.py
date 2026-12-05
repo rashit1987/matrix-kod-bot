@@ -1117,7 +1117,10 @@ def save_followup_state(user_id: int, report_text: str, left: int, update_ts: bo
             (report_text, left, now_ts, user_id),
         )
     else:
-        cursor.execute("UPDATE users SET followups_left = ? WHERE user_id = ?", (left, user_id))
+        cursor.execute(
+            "UPDATE users SET last_report = ?, followups_left = ? WHERE user_id = ?",
+            (report_text, left, user_id),
+        )
     conn.commit()
 
 
@@ -1306,6 +1309,7 @@ async def process_own_date(message: types.Message, state: FSMContext):
         conn.commit()
     else:
         await message.answer(f"✅ Дата рождения обновлена на {bdate_str}!", reply_markup=main_keyboard())
+        
 def personal_stage_kb(current_stage: int, is_free_intro: bool = False, left_q: int = 0) -> InlineKeyboardMarkup:
     rows = []
     if is_free_intro and current_stage == 1:
@@ -1317,14 +1321,11 @@ def personal_stage_kb(current_stage: int, is_free_intro: bool = False, left_q: i
         rows.append([InlineKeyboardButton(text="📅 Разобрать другую дату", callback_data="ask_other_date")])
     if not is_free_intro:
         rows.append([InlineKeyboardButton(text="📋 Выбрать любой из 6 пунктов", callback_data="show_stages_toc")])
-    if not is_free_intro:
-        rows.append([InlineKeyboardButton(text="📋 Выбрать любой из 6 пунктов", callback_data="show_stages_toc")])
         rows.append([InlineKeyboardButton(text="📄 Скачать разбор в PDF", callback_data="download_matrix_pdf")])
         if left_q > 0:
             rows.append([InlineKeyboardButton(text=f"💬 Уточняющий вопрос ({left_q} из 2)", callback_data="ask_followup")])
-        if left_q > 0:
-            rows.append([InlineKeyboardButton(text=f"💬 Уточняющий вопрос ({left_q} из 2)", callback_data="ask_followup")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
 
 
 async def deliver_personal_stage(target_msg: types.Message, uid: int, date_str: str, stage: int, is_free_intro: bool = False, refund_on_fail: bool = False):

@@ -2253,6 +2253,8 @@ async def process_followup_q(message: types.Message, state: FSMContext):
         await wait_msg.edit_text(chunks[0], reply_markup=kb if len(chunks) == 1 else None)
         for idx, ch in enumerate(chunks[1:], 1):
             await message.answer(ch, reply_markup=kb if idx == len(chunks) - 1 else None)
+    except Exception as e:
+        await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй ещё раз.")
 
 async def send_pdf_from_text(target_msg: types.Message, uid: int, rep_text: str):
     cursor.execute("SELECT birth_date, active_matrix_date FROM users WHERE user_id = ?", (uid,))

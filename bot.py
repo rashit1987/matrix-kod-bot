@@ -1540,7 +1540,7 @@ async def deliver_personal_stage(target_msg: types.Message, uid: int, date_str: 
                 save_followup_state(uid, clean_body, 2, update_ts=True)
             else:
                 prev_rep, cur_left = get_followup_state(uid)
-                if cur_left > 0:
+                if prev_rep:
                     save_followup_state(uid, f"{prev_rep}\n\n{clean_body}", cur_left, update_ts=False)
             _, left_q = get_followup_state(uid)
             footer = (
@@ -1583,6 +1583,19 @@ async def cb_unlock_personal_full(callback: types.CallbackQuery):
     conn.commit()
     await deliver_personal_stage(callback.message, uid, bdate, stage=1, is_free_intro=False, refund_on_fail=True)
 
+@dp.callback_query(F.data == "unlock_personal_from_2")
+async def cb_unlock_personal_from_2(callback: types.CallbackQuery):
+    await callback.answer()
+    uid = callback.from_user.id
+    bdate, _, _, _, _, _, _ = get_user_row(uid)
+    if not parse_date_str(bdate):
+        return
+    if not spend_balance(uid):
+        await callback.message.answer("🌙 На балансе 0 разборов. Выбери пакет ниже 👇", reply_markup=buy_keyboard())
+        return
+    cursor.execute("UPDATE users SET active_matrix_date = ? WHERE user_id = ?", (bdate, uid))
+    conn.commit()
+    await deliver_personal_stage(callback.message, uid, bdate, stage=2, is_free_intro=False, refund_on_fail=True)
 
 @dp.message(F.text == "🧬 Личный разбор (6 пунктов)")
 async def menu_personal(message: types.Message, state: FSMContext):

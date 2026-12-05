@@ -2252,7 +2252,6 @@ async def process_followup_q(message: types.Message, state: FSMContext):
     except Exception as e:
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй ещё раз.")
 
-@dp.callback_query(F.data == "download_matrix_pdf")
 async def send_pdf_from_text(target_msg: types.Message, uid: int, rep_text: str):
     cursor.execute("SELECT birth_date, active_matrix_date FROM users WHERE user_id = ?", (uid,))
     u_row = cursor.fetchone()
@@ -2488,6 +2487,7 @@ async def reset_admin_profile(message: types.Message, state: FSMContext):
         return
     await state.clear()
     cursor.execute("DELETE FROM users WHERE user_id = ?", (message.from_user.id,))
+    cursor.execute("DELETE FROM reports_history WHERE user_id = ?", (message.from_user.id,))
     conn.commit()
     await message.answer("♻️ Профиль обнулён! Нажми /start, чтобы пройти путь нового пользователя 👇")
 

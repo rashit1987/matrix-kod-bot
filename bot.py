@@ -699,6 +699,245 @@ async def generate_child_report(m: dict, audience: str) -> str:
     sys_p = build_system_prompt(force_neutral=True, has_minor=True)
     ans = await call_gemini(sys_p, f"{task}\n\nПроверенные цифры:\n{data_txt}", temp=0.65)
     return ans + UNIVERSAL_HELP_NOTE
+    from fpdf import FPDF
+
+
+class MatrixBookPDF(FPDF):
+    def header(self) -> None:
+        if self.page_no() == 1:
+            return
+        self.set_font("CustomSans", size=8)
+        self.set_text_color(140, 125, 110)
+        self.cell(0, 6, "ПЕРСОНАЛЬНЫЙ НУМЕРОЛОГИЧЕСКИЙ РАЗБОР • 22 ЭНЕРГИИ И КВАДРАТ ПИФАГОРА", align="C", new_x="LMARGIN", new_y="NEXT")
+        self.set_draw_color(220, 210, 195)
+        self.line(self.l_margin, self.get_y() + 1, self.w - self.r_margin, self.get_y() + 1)
+        self.ln(5)
+
+    def footer(self) -> None:
+        self.set_y(-14)
+        self.set_font("CustomSans", size=8)
+        self.set_text_color(140, 125, 110)
+        self.cell(0, 6, f"— {self.page_no()} —", align="C")
+
+
+def draw_matrix_ornament(pdf: FPDF) -> None:
+    y = pdf.get_y()
+    cx = pdf.w / 2
+    pdf.set_draw_color(210, 185, 145)
+    pdf.set_line_width(0.35)
+    pdf.line(pdf.l_margin, y, cx - 6, y)
+    pdf.line(cx + 6, y, pdf.w - pdf.r_margin, y)
+    pdf.set_fill_color(195, 160, 110)
+    pdf.polygon([(cx, y - 1.6), (cx + 2.2, y), (cx, y + 1.6), (cx - 2.2, y)], style="F")
+
+
+def draw_octagon_matrix(pdf: FPDF, cx: float, cy: float, radius: float, raw: dict) -> None:
+    # Прямой и диагональный квадраты Матрицы Судьбы
+    diag = radius * 0.7071
+    pts_ortho = [(cx - radius, cy), (cx, cy - radius), (cx + radius, cy), (cx, cy + radius)]
+    pts_diag = [(cx - diag, cy - diag), (cx + diag, cy - diag), (cx + diag, cy + diag), (cx - diag, cy + diag)]
+
+    pdf.set_draw_color(195, 165, 120)
+    pdf.set_line_width(0.45)
+    pdf.polygon(pts_ortho, style="D")
+    pdf.polygon(pts_diag, style="D")
+
+    # Внутренние оси
+    pdf.set_draw_color(225, 205, 175)
+    pdf.set_line_width(0.25)
+    pdf.line(cx - radius, cy, cx + radius, cy)
+    pdf.line(cx, cy - radius, cx, cy + radius)
+    pdf.line(cx - diag, cy - diag, cx + diag, cy + diag)
+    pdf.line(cx - diag, cy + diag, cx + diag, cy - diag)
+
+    # 8 внешних вершин (День, Месяц, Год, Урок и 4 родовых угла)
+    nodes = [
+        (cx - radius, cy, raw["a"], (242, 232, 224)),
+        (cx - diag, cy - diag, raw["tl"], (250, 246, 240)),
+        (cx, cy - radius, raw["b"], (232, 238, 248)),
+        (cx + diag, cy - diag, raw["tr"], (250, 246, 240)),
+        (cx + radius, cy, raw["c"], (248, 236, 228)),
+        (cx + diag, cy + diag, raw["br"], (250, 246, 240)),
+        (cx, cy + radius, raw["d"], (246, 232, 232)),
+        (cx - diag, cy + diag, raw["bl"], (250, 246, 240)),
+    ]
+    for nx, ny, val, fill_rgb in nodes:
+        pdf.set_fill_color(*fill_rgb)
+        pdf.set_draw_color(165, 130, 85)
+        pdf.set_line_width(0.35)
+        pdf.circle(nx, ny, 4.3, style="DF")
+        pdf.set_xy(nx - 4.3, ny - 2.3)
+        pdf.set_font("CustomSans", "B", size=8.5)
+        pdf.set_text_color(55, 40, 30)
+        pdf.cell(8.6, 4.6, str(val), align="C")
+
+    # Центральный круг (Центр силы)
+    pdf.set_fill_color(246, 234, 212)
+    pdf.set_draw_color(180, 135, 70)
+    pdf.set_line_width(0.55)
+    pdf.circle(cx, cy, 5.8, style="DF")
+    pdf.set_xy(cx - 5.8, cy - 2.6)
+    pdf.set_font("CustomSans", "B", size=10.5)
+    pdf.set_text_color(115, 60, 25)
+    pdf.cell(11.6, 5.2, str(raw["center"]), align="C")
+
+
+def draw_pythagoras_grid(pdf: FPDF, x0: float, y0: float, pyth: dict) -> None:
+    cell_w = 24.0
+    cell_h = 15.5
+    labels = [
+        (1, "Характер"), (4, "Здоровье"), (7, "Удача"),
+        (2, "Энергия"), (5, "Логика"), (8, "Долг"),
+        (3, "Интерес"), (6, "Труд"), (9, "Память"),
+    ]
+    vals = pyth["vals"]
+    for idx, (num_k, title) in enumerate(labels):
+        col = idx % 3
+        row = idx // 3
+        cx = x0 + col * cell_w
+        cy = y0 + row * cell_h
+        pdf.set_fill_color(252, 249, 244) if (row + col) % 2 == 0 else pdf.set_fill_color(255, 255, 255)
+        pdf.set_draw_color(195, 165, 120)
+        pdf.set_line_width(0.3)
+        pdf.rect(cx, cy, cell_w, cell_h, style="DF")
+
+        pdf.set_xy(cx + 1, cy + 1.5)
+        pdf.set_font("CustomSans", size=7.2)
+        pdf.set_text_color(120, 105, 90)
+        pdf.cell(cell_w - 2, 4, f"{num_k}. {title}", align="C")
+
+        pdf.set_xy(cx + 1, cy + 6.8)
+        pdf.set_font("CustomSans", "B", size=10)
+        pdf.set_text_color(65, 45, 35)
+        pdf.cell(cell_w - 2, 6, str(vals[num_k]), align="C")
+
+
+def generate_matrix_pdf_bytes(title: str, subtitle: str, matrix_core: dict, pyth_data: dict | None, full_text: str) -> bytes:
+    clean_body = re.sub(r"[^\w\s.,!?:;()%«»—–\-\"'\nа-яА-ЯёЁ]", "", full_text)
+    pdf = MatrixBookPDF()
+    pdf.set_margins(left=20, top=18, right=20)
+    pdf.set_auto_page_break(auto=True, margin=18)
+    pdf.add_page()
+
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    font_path = os.path.join(base_dir, "DejaVuSans.ttf")
+    pdf.add_font("CustomSans", "", font_path)
+    pdf.add_font("CustomSans", "B", font_path)
+
+    # Титульная плашка с двойной рамкой
+    start_y = pdf.get_y()
+    box_h = 28
+    pdf.set_fill_color(250, 246, 240)
+    pdf.set_draw_color(195, 160, 110)
+    pdf.set_line_width(0.5)
+    pdf.rect(pdf.l_margin, start_y, pdf.epw, box_h, style="DF")
+    pdf.set_line_width(0.2)
+    pdf.rect(pdf.l_margin + 1.5, start_y + 1.5, pdf.epw - 3, box_h - 3, style="D")
+
+    pdf.set_xy(pdf.l_margin + 6, start_y + 5)
+    pdf.set_font("CustomSans", "B", size=12.5)
+    pdf.set_text_color(65, 45, 35)
+    pdf.cell(pdf.epw - 12, 7, title, align="C", new_x="LMARGIN", new_y="NEXT")
+
+    pdf.set_x(pdf.l_margin + 6)
+    pdf.set_font("CustomSans", size=9.5)
+    pdf.set_text_color(95, 75, 60)
+    pdf.multi_cell(pdf.epw - 12, 5.2, subtitle, align="C")
+    pdf.set_y(start_y + box_h + 6)
+
+    # Визуальный блок: Схема Матрицы слева + Квадрат Пифагора (или Ключевые коды) справа
+    sec_y = pdf.get_y()
+    pdf.set_font("CustomSans", "B", size=9.5)
+    pdf.set_text_color(75, 50, 35)
+    pdf.set_xy(pdf.l_margin, sec_y)
+    pdf.cell(82, 6, "СХЕМА 22 ЭНЕРГИЙ (МАТРИЦА)", align="C")
+
+    if pyth_data:
+        pdf.set_xy(pdf.l_margin + 92, sec_y)
+        pdf.cell(76, 6, f"КВАДРАТ ПИФАГОРА (Число судьбы: {pyth_data['life_path']})", align="C")
+        draw_octagon_matrix(pdf, pdf.l_margin + 41, sec_y + 34, 24.5, matrix_core["raw"])
+        draw_pythagoras_grid(pdf, pdf.l_margin + 94, sec_y + 9, pyth_data)
+    else:
+        pdf.set_xy(pdf.l_margin + 90, sec_y)
+        pdf.cell(80, 6, "КЛЮЧЕВЫЕ КОДЫ СОЮЗА", align="C")
+        draw_octagon_matrix(pdf, pdf.l_margin + 41, sec_y + 34, 24.5, matrix_core["raw"])
+        codes_lines = [
+            f"Центр союза: {matrix_core['center']}",
+            f"Визитка пары: {matrix_core['visit_card']}",
+            f"Код силы: {matrix_core['power_code']}",
+            f"Таланты: {matrix_core['talents']}",
+            f"Линия финансов: {matrix_core['finance_line']}",
+            f"Точка баланса: {matrix_core['balance_point']}",
+        ]
+        pdf.set_xy(pdf.l_margin + 90, sec_y + 10)
+        pdf.set_font("CustomSans", size=9)
+        pdf.set_text_color(55, 45, 38)
+        for cl in codes_lines:
+            pdf.set_x(pdf.l_margin + 90)
+            pdf.cell(80, 6.8, cl, new_x="LMARGIN", new_y="NEXT")
+
+    pdf.set_y(sec_y + 66)
+    draw_matrix_ornament(pdf)
+    pdf.ln(6)
+
+    # Основной текст разбора
+    for para in clean_body.split("\n"):
+        line = para.strip()
+        if not line:
+            pdf.ln(3.2)
+            continue
+        if line.startswith("Все открытые части этого разбора") or line.startswith("А если захочешь посмотреть текущий"):
+            continue
+
+        pdf.set_x(pdf.l_margin)
+        is_stage_head = any(line.startswith(p) for p in ("ЛИЧНЫЙ РАЗБОР", "РАЗБОР ПАРЫ", "РАЗБОР ТРЕУГОЛЬНИКА", "БИЗНЕС И ДЕЛО", "ТЕНЕВОЙ РАЗБОР", "РЕБЁНОК", "ОТВЕТ НА ТВОЙ ВОПРОС", "УТОЧНЯЮЩИЙ ВОПРОС"))
+        is_sub_head = bool(re.match(r"^[1-9]\.\s+[А-ЯЁ]", line))
+
+        if is_stage_head:
+            pdf.ln(5)
+            pdf.set_fill_color(246, 240, 232)
+            pdf.set_font("CustomSans", "B", size=11)
+            pdf.set_text_color(75, 45, 30)
+            pdf.multi_cell(pdf.epw, 7.2, f"  {line}", fill=True)
+            pdf.ln(2.5)
+        elif is_sub_head:
+            pdf.ln(3)
+            pdf.set_font("CustomSans", "B", size=10.3)
+            pdf.set_text_color(115, 65, 35)
+            pdf.multi_cell(pdf.epw, 6.2, line)
+            pdf.ln(1)
+        elif line.startswith("Как помочь себе:") or line.startswith("ОТВЕТ ПО РАЗБОРУ:"):
+            pdf.ln(2)
+            pdf.set_fill_color(242, 247, 243)
+            pdf.set_draw_color(165, 195, 175)
+            pdf.set_font("CustomSans", "B", size=9.6)
+            pdf.set_text_color(45, 85, 60)
+            pdf.multi_cell(pdf.epw, 6, f"  ➜ {line}", border="L", fill=True)
+            pdf.ln(2)
+        else:
+            pdf.set_font("CustomSans", size=9.8)
+            pdf.set_text_color(38, 38, 42)
+            pdf.multi_cell(pdf.epw, 6, line)
+
+    pdf.ln(8)
+    draw_matrix_ornament(pdf)
+    pdf.ln(4)
+    pdf.set_font("CustomSans", "B", size=9)
+    pdf.set_text_color(95, 75, 60)
+    pdf.set_x(pdf.l_margin)
+    pdf.cell(0, 5, "Мастерская осознанного Таро, Нумерологии и ловцов снов  |  vetkasnov.ru", align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("CustomSans", size=8.5)
+    pdf.set_text_color(120, 115, 110)
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(
+        pdf.epw,
+        4.8,
+        "Разбор сформирован ИИ по авторским схемам мастерской, носит информационно-развлекательный и рекомендательный характер, "
+        "не является гарантией событий и не заменяет консультацию врача, психолога, юриста или финансового советника.",
+        align="C",
+    )
+    return bytes(pdf.output())
+
 class MatrixForm(StatesGroup):
     waiting_own_date = State()
     waiting_other_date = State()
@@ -716,9 +955,9 @@ class MatrixForm(StatesGroup):
 
 
 SAVE_HINT = (
-    "\n\n📌 Совет: перешли этот разбор себе в «Избранное» в Telegram или сохрани в заметки, чтобы вернуться к нему в любой момент."
-    "\n\n🌌 Если захочешь посмотреть текущий период или ситуацию через карты — заглядывай в @tarot12domov_bot: "
-    "там большой астро-таро разбор сразу по всем 12 сферам жизни с 2 личными вопросами и именной PDF-книгой."
+    "\n\n📄 Все открытые части этого разбора и ответы на твои вопросы можно скачать одной красивой именной PDF-книгой по кнопке ниже."
+    "\n\n🌌 А если захочешь посмотреть текущий период или ситуацию через карты Таро — заглядывай в @tarot12domov_bot: "
+    "там большой астро-таро разбор сразу по всем 12 сферам жизни с 2 личными вопросами и PDF-книгой."
 )
 
 MENU_BUTTONS = {
@@ -802,12 +1041,12 @@ def cancel_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")]])
 
 
-def followup_keyboard(left_q: int) -> InlineKeyboardMarkup | None:
-    if left_q <= 0:
-        return None
-    return InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text=f"💬 Уточняющий вопрос ({left_q} из 2)", callback_data="ask_followup")]]
-    )
+def followup_keyboard(left_q: int) -> InlineKeyboardMarkup:
+    rows = []
+    if left_q > 0:
+        rows.append([InlineKeyboardButton(text=f"💬 Уточняющий вопрос ({left_q} из 2)", callback_data="ask_followup")])
+    rows.append([InlineKeyboardButton(text="📄 Скачать разбор в PDF", callback_data="download_matrix_pdf")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def share_bot_keyboard():
@@ -951,8 +1190,27 @@ async def cmd_start(message: types.Message, state: FSMContext):
     bdate, _, _, _, _, _, _ = get_user_row(message.from_user.id)
     await message.answer(welcome_text(message.from_user.id), reply_markup=main_keyboard())
     if not bdate:
-        await message.answer("✍️ Введи свою дату рождения в формате ДД.ММ.ГГГГ (например, 15.08.1992) 👇")
+        sample_kb = InlineKeyboardMarkup(
+            inline_keyboard=[[InlineKeyboardButton(text="👀 Посмотреть пример стартового разбора", callback_data="show_sample_intro")]]
+        )
+        await message.answer(
+            "✍️ Введи свою дату рождения в формате ДД.ММ.ГГГГ (например, 15.08.1992), чтобы получить бесплатный стартовый разбор 👇\n\n"
+            "Или сначала посмотри короткий пример, как выглядит разбор:",
+            reply_markup=sample_kb,
+        )
         await state.set_state(MatrixForm.waiting_own_date)
+
+@dp.callback_query(F.data == "show_sample_intro")
+async def cb_show_sample_intro(callback: types.CallbackQuery):
+    await callback.answer()
+    await callback.message.answer(
+        "👀 ПРИМЕР СТАРТОВОГО ПОРТРЕТА (дата: 15.08.1992)\n\n"
+        "• Характер и Центр (6 — Влюблённые / Выбор): тёплый, дипломатичный человек с тонким вкусом и умением создавать уют и доверие вокруг себя.\n"
+        "• Визитная карточка (15 — 21 — 6): с первого взгляда считывается сильная харизма и проницательность, при этом в глубине живёт стремление к гармонии и красоте.\n"
+        "• Квадрат Пифагора (111, 22, 55, 999): сильная воля и характер (111), живая интуиция и логика (55) и отличная память (999).\n\n"
+        "✍️ Теперь введи свою дату рождения в формате ДД.ММ.ГГГГ — и я соберу такой же разбор по твоим цифрам 👇"
+    )
+
 @dp.callback_query(F.data == "m_cancel")
 async def cb_cancel(callback: types.CallbackQuery, state: FSMContext):
     await callback.answer("Отменено")
@@ -1059,6 +1317,11 @@ def personal_stage_kb(current_stage: int, is_free_intro: bool = False, left_q: i
         rows.append([InlineKeyboardButton(text="📅 Разобрать другую дату", callback_data="ask_other_date")])
     if not is_free_intro:
         rows.append([InlineKeyboardButton(text="📋 Выбрать любой из 6 пунктов", callback_data="show_stages_toc")])
+    if not is_free_intro:
+        rows.append([InlineKeyboardButton(text="📋 Выбрать любой из 6 пунктов", callback_data="show_stages_toc")])
+        rows.append([InlineKeyboardButton(text="📄 Скачать разбор в PDF", callback_data="download_matrix_pdf")])
+        if left_q > 0:
+            rows.append([InlineKeyboardButton(text=f"💬 Уточняющий вопрос ({left_q} из 2)", callback_data="ask_followup")])
         if left_q > 0:
             rows.append([InlineKeyboardButton(text=f"💬 Уточняющий вопрос ({left_q} из 2)", callback_data="ask_followup")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -1388,6 +1651,7 @@ async def deliver_pair_stage(target_msg: types.Message, uid: int, p1_str: str, p
         if stage < 6:
             rows.append([InlineKeyboardButton(text=f"👉 Этап {PAIR_STAGE_NAMES[stage + 1]}", callback_data=f"pstage_{stage + 1}")])
         rows.append([InlineKeyboardButton(text="📋 Выбрать любой из 6 этапов пары", callback_data="show_pair_toc")])
+        rows.append([InlineKeyboardButton(text="📄 Скачать разбор в PDF", callback_data="download_matrix_pdf")])
         if left_q > 0:
             rows.append([InlineKeyboardButton(text=f"💬 Уточняющий вопрос ({left_q} из 2)", callback_data="ask_followup")])
         footer = (
@@ -1924,12 +2188,53 @@ async def process_followup_q(message: types.Message, state: FSMContext):
             await wait_msg.edit_text(f"⚠️ {clean_msg or 'Этот вопрос относится к другой теме. Выбери раздел в меню 👇'}", reply_markup=cancel_keyboard())
             return
         new_left = left - 1
-        save_followup_state(uid, report_ctx, new_left, update_ts=False)
+        updated_ctx = f"{report_ctx}\n\n💬 Уточняющий вопрос: {q_txt}\n\n{ans}"
+        save_followup_state(uid, updated_ctx, new_left, update_ts=False)
         await state.clear()
         await wait_msg.edit_text(f"💬 ОТВЕТ ПО РАЗБОРУ:\n\n{ans}", reply_markup=followup_keyboard(new_left))
     except Exception as e:
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй ещё раз.")
 
+@dp.callback_query(F.data == "download_matrix_pdf")
+async def cb_download_matrix_pdf(callback: types.CallbackQuery):
+    uid = callback.from_user.id
+    cursor.execute("SELECT last_report, birth_date, active_matrix_date, active_pair_json FROM users WHERE user_id = ?", (uid,))
+    row = cursor.fetchone()
+    rep_text = (row[0] or "") if row else ""
+    if not rep_text:
+        await callback.answer("Сначала открой любой разбор, чтобы собрать книгу.", show_alert=True)
+        return
+    await callback.answer("Рисую твою схему и собираю PDF-книгу...")
+    bdate, active_d, pair_raw = row[1] or "", row[2] or "", row[3] or ""
+
+    # Определяем дату из заголовка текущего отчёта (например, 15.08.1992 или пару дат)
+    dates_found = re.findall(r"\b(\d{2}\.\d{2}\.\d{4})\b", rep_text[:160])
+    if len(dates_found) >= 2 and "РАЗБОР ПАРЫ" in rep_text[:120]:
+        p1, p2 = parse_date_str(dates_found[0]), parse_date_str(dates_found[1])
+        pdata = calculate_pair_matrix(p1, p2)
+        core = pdata["pair"]
+        pyth = None
+        pdf_title = "НУМЕРОЛОГИЧЕСКИЙ РАЗБОР СОВМЕСТИМОСТИ ПАРЫ"
+        pdf_sub = f"Даты: {dates_found[0]} + {dates_found[1]}  |  Центр союза: {core['center']}"
+        fname = f"Matrica_Pary_{dates_found[0]}_{dates_found[1]}.pdf"
+    else:
+        target_d_str = dates_found[0] if dates_found else (active_d or bdate)
+        parsed = parse_date_str(target_d_str)
+        if not parsed:
+            await callback.message.answer("Не удалось определить дату для схемы.")
+            return
+        core = calculate_matrix_verified(*parsed)
+        pyth = core["pyth"]
+        pdf_title = "ПЕРСОНАЛЬНЫЙ НУМЕРОЛОГИЧЕСКИЙ РАЗБОР"
+        pdf_sub = f"Дата рождения: {target_d_str}  |  Число судьбы: {pyth['life_path']}  |  Центр силы: {core['center']}"
+        fname = f"Matrica_{target_d_str.replace('.', '_')}.pdf"
+
+    pdf_bytes = generate_matrix_pdf_bytes(pdf_title, pdf_sub, core, pyth, rep_text)
+    doc = types.BufferedInputFile(pdf_bytes, filename=fname)
+    await callback.message.answer_document(
+        document=doc,
+        caption="📄 Твоя персональная нумерологическая книга с индивидуальной схемой 22 энергий и Квадратом Пифагора готова!",
+    )
 
 @dp.message(F.text == "🎁 Код дня (Бесплатно)")
 async def daily_code(message: types.Message, state: FSMContext):

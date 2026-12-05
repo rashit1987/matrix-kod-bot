@@ -1501,8 +1501,8 @@ async def process_own_date(message: types.Message, state: FSMContext):
         
 def personal_stage_kb(current_stage: int, is_free_intro: bool = False, left_q: int = 0) -> InlineKeyboardMarkup:
     rows = []
-       if is_free_intro and current_stage == 1:
-        rows.append([InlineKeyboardButton(text="🔓 Открыть остальные 5 пунктов (пункт 2 из 6)", callback_data="unlock_personal_full")])
+    if is_free_intro and current_stage == 1:
+        rows.append([InlineKeyboardButton(text="🔓 Открыть остальные 5 пунктов (пункт 2 из 6)", callback_data="unlock_personal_from_2")])
     elif current_stage < 6:
         nxt = current_stage + 1
         rows.append([InlineKeyboardButton(text=f"👉 Открыть пункт {STAGE_NAMES[nxt]}", callback_data=f"mstage_{nxt}")])
@@ -1515,7 +1515,6 @@ def personal_stage_kb(current_stage: int, is_free_intro: bool = False, left_q: i
         if left_q > 0:
             rows.append([InlineKeyboardButton(text=f"💬 Уточняющий вопрос ({left_q} из 2)", callback_data="ask_followup")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
-
 
 
 async def deliver_personal_stage(target_msg: types.Message, uid: int, date_str: str, stage: int, is_free_intro: bool = False, refund_on_fail: bool = False):
@@ -1570,8 +1569,8 @@ async def cb_show_stages_toc(callback: types.CallbackQuery):
     await callback.message.answer(f"📋 Оглавление разбора ({target_date}) 👇", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 
 
-@dp.callback_query(F.data == "unlock_personal_full")
-async def cb_unlock_personal_full(callback: types.CallbackQuery):
+@dp.callback_query(F.data == "unlock_personal_from_2")
+async def cb_unlock_personal_from_2(callback: types.CallbackQuery):
     await callback.answer()
     uid = callback.from_user.id
     bdate, _, _, _, _, _, _ = get_user_row(uid)
@@ -1839,7 +1838,7 @@ async def deliver_pair_stage(target_msg: types.Message, uid: int, p1_str: str, p
             save_followup_state(uid, clean_body, 2, update_ts=True)
         else:
             prev_rep, cur_left = get_followup_state(uid)
-            if cur_left > 0:
+            if prev_rep:
                 save_followup_state(uid, f"{prev_rep}\n\n{clean_body}", cur_left, update_ts=False)
         _, left_q = get_followup_state(uid)
         rows = []

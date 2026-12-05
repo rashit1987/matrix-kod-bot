@@ -20,7 +20,6 @@ from aiogram.types import (
     ReplyKeyboardMarkup,
 )
 from openai import AsyncOpenAI
-from openai import AsyncOpenAI
 from fpdf import FPDF
 
 logging.basicConfig(level=logging.INFO)
@@ -814,7 +813,7 @@ def draw_pythagoras_grid(pdf: FPDF, x0: float, y0: float, pyth: dict) -> None:
 
 
 def generate_matrix_pdf_bytes(title: str, subtitle: str, matrix_core: dict, pyth_data: dict | None, full_text: str) -> bytes:
-    clean_body = re.sub(r"[^\w\s.,!?:;()%«»—–\-\"'\nа-яА-ЯёЁ]", "", full_text)
+    clean_body = re.sub(r"[^\w\s.,!?:;()%«»—–+\-\"'\nа-яА-ЯёЁ]", "", full_text)
     pdf = MatrixBookPDF()
     pdf.set_margins(left=20, top=18, right=20)
     pdf.set_auto_page_break(auto=True, margin=18)
@@ -887,7 +886,12 @@ def generate_matrix_pdf_bytes(title: str, subtitle: str, matrix_core: dict, pyth
         if not line:
             pdf.ln(3.2)
             continue
-        if line.startswith("Все открытые части этого разбора") or line.startswith("А если захочешь посмотреть текущий"):
+        if line.startswith((
+            "Все открытые части этого разбора",
+            "Готовая именная PDF-книга",
+            "Полная именная PDF-книга",
+            "А если захочешь посмотреть текущий",
+        )):
             continue
 
         pdf.set_x(pdf.l_margin)
@@ -1347,6 +1351,7 @@ async def deliver_personal_stage(target_msg: types.Message, uid: int, date_str: 
     try:
         m = calculate_matrix_verified(*parsed)
         raw_text = await generate_personal_stage(m, stage, gender=gender, name=cname, force_neutral=is_other)
+        header = f"🧬 ЛИЧНЫЙ РАЗБОР ({date_str}) • {STAGE_NAMES[stage].upper()} ({stage}/6)\n\n"
         hint_txt = "" if is_free_intro else (SAVE_HINT if stage == 6 else SAVE_HINT_PARTIAL)
         clean_body = header + raw_text + hint_txt
         if is_free_intro and stage == 1:
@@ -1648,6 +1653,7 @@ async def deliver_pair_stage(target_msg: types.Message, uid: int, p1_str: str, p
     try:
         pdata = calculate_pair_matrix(parsed1, parsed2)
         raw_text = await generate_pair_stage(pdata, mode, stage, g1=g1, g2=g2)
+        header = f"👥 РАЗБОР ПАРЫ ({p1_str} + {p2_str}) • {PAIR_STAGE_NAMES[stage].upper()} ({stage}/6)\n\n"
         hint_txt = SAVE_HINT if stage == 6 else SAVE_HINT_PARTIAL
         clean_body = header + raw_text + hint_txt
         if stage == 1:
@@ -1665,6 +1671,7 @@ async def deliver_pair_stage(target_msg: types.Message, uid: int, p1_str: str, p
             rows.append([InlineKeyboardButton(text="📄 Скачать полную книгу в PDF", callback_data="download_matrix_pdf")])
         if left_q > 0:
             rows.append([InlineKeyboardButton(text=f"💬 Уточняющий вопрос ({left_q} из 2)", callback_data="ask_followup")])
+        footer = (
             f"\n\n👇 Нажми кнопку ниже, чтобы открыть «{PAIR_STAGE_NAMES[stage + 1]}» (доплачивать не нужно):"
             if stage < 6 else "\n\n✅ Все 6 этапов разбора пары завершены!"
         )

@@ -2014,7 +2014,7 @@ async def successful_payment(message: types.Message):
     conn.commit()
     _, _, new_bal, _, _, _, _ = get_user_row(message.from_user.id)
     await message.answer(f"✨ Оплата прошла успешно! Начислено: +{added}. Баланс: {new_bal} шт.", reply_markup=main_keyboard())
-      if NOTIFY_ENABLED:
+    if NOTIFY_ENABLED:
         uname = f"@{message.from_user.username}" if message.from_user.username else "без ника"
         for notify_id in (610828745, 1273001338):
             try:

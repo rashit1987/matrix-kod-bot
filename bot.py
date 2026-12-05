@@ -215,7 +215,9 @@ def calc_outer_circle(a: int, tl: int, b: int, tr: int, c: int, br: int, d: int,
         "prev_age": keys[prev_idx], "prev_val": full_circle[keys[prev_idx]],
         "cur_age": keys[cur_idx], "cur_val": full_circle[keys[cur_idx]],
         "next_age": keys[next_idx], "next_val": full_circle[keys[next_idx]],
+        "circle": full_circle,
     }
+
 def build_core_from_abcd(a: int, b: int, c: int, d: int) -> dict:
     center = reduce_22(a + b + c + d)
     tl = reduce_22(a + b)
@@ -501,12 +503,16 @@ async def generate_personal_stage(m: dict, stage: int, gender: str = "", name: s
             f"Дата: {m['date']}\n1. Красная = {ch['1_red']} | 2. Оранжевая = {ch['2_orange']} | 3. Жёлтая = {ch['3_yellow']} | 4. Зелёная = {ch['4_green']} | 5. Голубая = {ch['5_cyan']} | 6. Синяя = {ch['6_blue']} | 7. Фиолетовая = {ch['7_violet']}"
         ),
         6: (
-            "Напиши ТОЛЬКО пункт 6. Главные задачи жизни, переезд и прогноз на год (до 2500 символов):\n"
+            "Напиши ТОЛЬКО пункт 6. Главные задачи жизни, переезд и прогноз на год (до 2600 символов):\n"
             "1. Твоя личная опора (итоговая цифра опоры в скобках): как соединять то, во что веришь, с ежедневными делами.\n"
             "2. Проявление в обществе и масштаб (цифры баланса и вектора в скобках): в чём твоя ценность для людей и где риск выгорания.\n"
             "3. Переезд и адаптация на новом месте: как ты проживаешь смену района, города или страны и как мягко обустроиться без стресса.\n"
-            "4. Прогноз на текущий год (3 цифры внешнего круга в скобках: прошлый этап, сейчас и следующий шаг): практичный ориентир на ближайшие месяцы.",
-            f"Дата: {m['date']} (возраст: {m['age']} лет)\nЛичная опора: {m['base_level']}\nПроявление: {m['adv_level']}\nВнешний круг: Прошлый ({o['prev_age']} л.) = {o['prev_val']} | Сейчас ({o['cur_age']} л.) = {o['cur_val']} | Далее ({o['next_age']} л.) = {o['next_val']}"
+            "4. Прогноз на текущий год (строго соблюдай грамматическое время для каждого из трёх этапов!):\n"
+            "• Прошлый этап (цифра в скобках) — пиши СТРОГО В ПРОШЕДШЕМ ВРЕМЕНИ (чему научил этот период, что уже пройдено и закрыто);\n"
+            "• Текущий период (цифра в скобках) — пиши СТРОГО В НАСТОЯЩЕМ ВРЕМЕНИ (что происходит и актуально прямо сейчас);\n"
+            "• Следующий шаг впереди (цифра в скобках) — пиши СТРОГО В БУДУЩЕМ ВРЕМЕНИ («впереди откроется…», «потребуется…», «принесёт…» — НЕ пиши про него в настоящем времени!).",
+            f"Дата: {m['date']} (возраст: {m['age']} лет)\nЛичная опора: {m['base_level']}\nПроявление: {m['adv_level']}\n"
+            f"Внешний круг: Прошлый этап ({o['prev_age']} л.) = {o['prev_val']} | Текущий период ({o['cur_age']} л.) = {o['cur_val']} | Следующий шаг впереди ({o['next_age']} л.) = {o['next_val']}"
         ),
     }
 
@@ -765,56 +771,176 @@ def draw_matrix_ornament(pdf: FPDF) -> None:
     pdf.polygon([(cx, y - 1.6), (cx + 2.2, y), (cx, y + 1.6), (cx - 2.2, y)], style="F")
 
 
-def draw_octagon_matrix(pdf: FPDF, cx: float, cy: float, radius: float, raw: dict) -> None:
-    # Прямой и диагональный квадраты Матрицы Судьбы
+def draw_octagon_matrix(pdf: FPDF, cx: float, cy: float, radius: float, matrix_core: dict) -> None:
+    import math
+    raw = matrix_core["raw"]
+    a, b, c, d, center = raw["a"], raw["b"], raw["c"], raw["d"], raw["center"]
+    tl, tr, br, bl = raw["tl"], raw["tr"], raw["br"], raw["bl"]
+
+    _, _, a_mid, a_in = triad_str(a, center)
+    _, _, b_mid, b_in = triad_str(b, center)
+    _, _, c_mid, c_in = triad_str(c, center)
+    _, _, d_mid, d_in = triad_str(d, center)
+    _, _, tl_mid, tl_in = triad_str(tl, center)
+    _, _, tr_mid, tr_in = triad_str(tr, center)
+    _, _, br_mid, br_in = triad_str(br, center)
+    _, _, bl_mid, bl_in = triad_str(bl, center)
+
+    g_left = reduce_22(a_in + center)
+    g_top = reduce_22(b_in + center)
+    bal_pt = reduce_22(d_in + c_in)
+    rel_mid = reduce_22(d_in + bal_pt)
+    fin_mid = reduce_22(bal_pt + c_in)
+
     diag = radius * 0.7071
     pts_ortho = [(cx - radius, cy), (cx, cy - radius), (cx + radius, cy), (cx, cy + radius)]
     pts_diag = [(cx - diag, cy - diag), (cx + diag, cy - diag), (cx + diag, cy + diag), (cx - diag, cy + diag)]
+    pts_oct = [
+        (cx - radius, cy), (cx - diag, cy - diag), (cx, cy - radius), (cx + diag, cy - diag),
+        (cx + radius, cy), (cx + diag, cy + diag), (cx, cy + radius), (cx - diag, cy + diag),
+    ]
 
-    pdf.set_draw_color(195, 165, 120)
+    # Внешний восьмиугольник, вписанный круг, ромб и квадрат
+    pdf.set_draw_color(85, 85, 92)
+    pdf.set_line_width(0.35)
+    pdf.polygon(pts_oct, style="D")
+    pdf.set_draw_color(130, 130, 135)
+    pdf.set_line_width(0.25)
+    pdf.circle(cx, cy, radius * 0.7071, style="D")
+
+    pdf.set_draw_color(45, 45, 50)
     pdf.set_line_width(0.45)
     pdf.polygon(pts_ortho, style="D")
     pdf.polygon(pts_diag, style="D")
 
-    # Внутренние оси
-    pdf.set_draw_color(225, 205, 175)
-    pdf.set_line_width(0.25)
+    # Внутренние оси и родовые диагонали
+    pdf.set_draw_color(170, 170, 175)
+    pdf.set_line_width(0.22)
     pdf.line(cx - radius, cy, cx + radius, cy)
     pdf.line(cx, cy - radius, cx, cy + radius)
+
+    # Линия мужского рода (синяя диагональ TL -> BR) и женского рода (красная диагональ BL -> TR)
+    pdf.set_draw_color(75, 115, 175)
+    pdf.set_line_width(0.35)
     pdf.line(cx - diag, cy - diag, cx + diag, cy + diag)
+    pdf.set_draw_color(195, 75, 75)
     pdf.line(cx - diag, cy + diag, cx + diag, cy - diag)
 
-    # 8 внешних вершин (День, Месяц, Год, Урок и 4 родовых угла)
-    nodes = [
-        (cx - radius, cy, raw["a"], (242, 232, 224)),
-        (cx - diag, cy - diag, raw["tl"], (250, 246, 240)),
-        (cx, cy - radius, raw["b"], (232, 238, 248)),
-        (cx + diag, cy - diag, raw["tr"], (250, 246, 240)),
-        (cx + radius, cy, raw["c"], (248, 236, 228)),
-        (cx + diag, cy + diag, raw["br"], (250, 246, 240)),
-        (cx, cy + radius, raw["d"], (246, 232, 232)),
-        (cx - diag, cy + diag, raw["bl"], (250, 246, 240)),
-    ]
-    for nx, ny, val, fill_rgb in nodes:
+    # Пунктирная линия благополучия (d_in -> c_in)
+    pdf.set_draw_color(160, 160, 165)
+    pdf.set_line_width(0.25)
+    x_s, y_s = cx, cy + radius * 0.56
+    x_e, y_e = cx + radius * 0.56, cy
+    for step in range(0, 12, 2):
+        t1, t2 = step / 12.0, (step + 1) / 12.0
+        pdf.line(x_s + (x_e - x_s) * t1, y_s + (y_e - y_s) * t1, x_s + (x_e - x_s) * t2, y_s + (y_e - y_s) * t2)
+
+    def draw_node(nx: float, ny: float, r_c: float, val: int, fill_rgb: tuple, border_rgb: tuple, txt_rgb: tuple, f_size: float = 7.2):
         pdf.set_fill_color(*fill_rgb)
-        pdf.set_draw_color(165, 130, 85)
+        pdf.set_draw_color(*border_rgb)
         pdf.set_line_width(0.35)
-        pdf.circle(nx, ny, 4.3, style="DF")
-        pdf.set_xy(nx - 4.3, ny - 2.3)
-        pdf.set_font("CustomSans", "B", size=8.5)
-        pdf.set_text_color(55, 40, 30)
-        pdf.cell(8.6, 4.6, str(val), align="C")
+        pdf.circle(nx, ny, r_c, style="DF")
+        pdf.set_xy(nx - r_c, ny - r_c * 0.52)
+        pdf.set_font("CustomSans", "B", size=f_size)
+        pdf.set_text_color(*txt_rgb)
+        pdf.cell(r_c * 2, r_c * 1.04, str(val), align="C")
 
-    # Центральный круг (Центр силы)
-    pdf.set_fill_color(246, 234, 212)
-    pdf.set_draw_color(180, 135, 70)
-    pdf.set_line_width(0.55)
-    pdf.circle(cx, cy, 5.8, style="DF")
-    pdf.set_xy(cx - 5.8, cy - 2.6)
-    pdf.set_font("CustomSans", "B", size=10.5)
-    pdf.set_text_color(115, 60, 25)
-    pdf.cell(11.6, 5.2, str(raw["center"]), align="C")
+    # 8 внешних главных вершин
+    r_main = 4.6
+    draw_node(cx - radius, cy, r_main, a, (150, 75, 165), (90, 40, 105), (255, 255, 255), 8.5)
+    draw_node(cx, cy - radius, r_main, b, (150, 75, 165), (90, 40, 105), (255, 255, 255), 8.5)
+    draw_node(cx + radius, cy, r_main, c, (220, 65, 65), (140, 35, 35), (255, 255, 255), 8.5)
+    draw_node(cx, cy + radius, r_main, d, (225, 85, 75), (145, 45, 35), (255, 255, 255), 8.5)
 
+    draw_node(cx - diag, cy - diag, r_main, tl, (255, 255, 255), (35, 35, 40), (25, 25, 30), 8.2)
+    draw_node(cx + diag, cy - diag, r_main, tr, (255, 255, 255), (35, 35, 40), (25, 25, 30), 8.2)
+    draw_node(cx + diag, cy + diag, r_main, br, (255, 255, 255), (35, 35, 40), (25, 25, 30), 8.2)
+    draw_node(cx - diag, cy + diag, r_main, bl, (255, 255, 255), (35, 35, 40), (25, 25, 30), 8.2)
+
+    # Чакральные и внутренние узлы по 4 главным осям
+    r_s = 2.6
+    r_m = 3.1
+    # Левая ось (A)
+    draw_node(cx - radius * 0.77, cy, r_m, a_mid, (55, 105, 185), (35, 65, 125), (255, 255, 255), 6.8)
+    draw_node(cx - radius * 0.57, cy, r_s, a_in, (65, 175, 225), (35, 115, 155), (255, 255, 255), 6.2)
+    draw_node(cx - radius * 0.30, cy, r_s, g_left, (110, 180, 95), (65, 115, 55), (255, 255, 255), 6.2)
+    # Верхняя ось (B)
+    draw_node(cx, cy - radius * 0.77, r_m, b_mid, (55, 105, 185), (35, 65, 125), (255, 255, 255), 6.8)
+    draw_node(cx, cy - radius * 0.57, r_s, b_in, (65, 175, 225), (35, 115, 155), (255, 255, 255), 6.2)
+    draw_node(cx, cy - radius * 0.30, r_s, g_top, (110, 180, 95), (65, 115, 55), (255, 255, 255), 6.2)
+    # Правая ось (C)
+    draw_node(cx + radius * 0.77, cy, r_m, c_mid, (255, 255, 255), (45, 45, 50), (30, 30, 35), 6.8)
+    draw_node(cx + radius * 0.57, cy, r_s, c_in, (235, 145, 65), (165, 95, 35), (255, 255, 255), 6.2)
+    draw_node(cx + radius * 0.31, cy, r_s, reduce_22(c_in + center), (255, 255, 255), (45, 45, 50), (30, 30, 35), 6.2)
+    draw_node(cx + radius * 0.17, cy, r_m, reduce_22(center + reduce_22(c_in + center)), (255, 255, 255), (45, 45, 50), (30, 30, 35), 6.8)
+    # Нижняя ось (D)
+    draw_node(cx, cy + radius * 0.77, r_m, d_mid, (255, 255, 255), (45, 45, 50), (30, 30, 35), 6.8)
+    draw_node(cx, cy + radius * 0.57, r_s, d_in, (235, 145, 65), (165, 95, 35), (255, 255, 255), 6.2)
+
+    # Диагональные внутренние узлы
+    for dx_s, dy_s, mid_v, in_v in [
+        (-1, -1, tl_mid, tl_in), (1, -1, tr_mid, tr_in),
+        (1, 1, br_mid, br_in), (-1, 1, bl_mid, bl_in),
+    ]:
+        draw_node(cx + dx_s * diag * 0.77, cy + dy_s * diag * 0.77, r_m, mid_v, (255, 255, 255), (45, 45, 50), (30, 30, 35), 6.5)
+        draw_node(cx + dx_s * diag * 0.57, cy + dy_s * diag * 0.57, r_s, in_v, (255, 255, 255), (45, 45, 50), (30, 30, 35), 6.0)
+
+    # Линия благополучия (Отношения ♥ -> Точка баланса -> Деньги $)
+    bx, by = cx + radius * 0.28, cy + radius * 0.28
+    rx, ry = cx + radius * 0.14, cy + radius * 0.42
+    fx, fy = cx + radius * 0.42, cy + radius * 0.14
+    draw_node(bx, by, r_s, bal_pt, (255, 255, 255), (45, 45, 50), (30, 30, 35), 6.0)
+    draw_node(rx, ry, r_s, rel_mid, (255, 255, 255), (45, 45, 50), (30, 30, 35), 6.0)
+    draw_node(fx, fy, r_s, fin_mid, (255, 255, 255), (45, 45, 50), (30, 30, 35), 6.0)
+
+    # Символы ♥ и $
+    pdf.set_font("CustomSans", "B", size=8.5)
+    pdf.set_text_color(215, 45, 45)
+    pdf.set_xy(rx - 5.5, ry - 6.0)
+    pdf.cell(6, 5, "♥", align="C")
+    pdf.set_text_color(85, 185, 75)
+    pdf.set_xy(fx - 4.0, fy - 7.5)
+    pdf.cell(6, 5, "$", align="C")
+
+    # Центральный жёлтый круг + подпись ЗОНА КОМФОРТА
+    draw_node(cx, cy, 5.2, center, (248, 222, 95), (185, 145, 45), (35, 30, 20), 9.5)
+    pdf.set_font("CustomSans", size=4.6)
+    pdf.set_text_color(75, 70, 65)
+    pdf.set_xy(cx - 14, cy + 5.8)
+    pdf.cell(28, 3.5, "ЗОНА КОМФОРТА", align="C")
+
+    # Возрастная шкала по внешнему периметру (0–80 лет)
+    outer_data = matrix_core.get("outer", {})
+    circle_map = outer_data.get("circle", {})
+    if circle_map:
+        age_marks = [
+            (5.0, "5 лет"), (15.0, "15 лет"), (25.0, "25 лет"), (35.0, "35 лет"),
+            (45.0, "45 лет"), (55.0, "55 лет"), (65.0, "65 лет"), (75.0, "75 лет"),
+        ]
+        for idx_seg in range(8):
+            p_start = pts_oct[idx_seg]
+            p_end = pts_oct[(idx_seg + 1) % 8]
+            seg_dx = p_end[0] - p_start[0]
+            seg_dy = p_end[1] - p_start[1]
+            seg_len = math.hypot(seg_dx, seg_dy) or 1.0
+            nx_out = seg_dy / seg_len
+            ny_out = -seg_dx / seg_len
+            for sub in range(1, 8):
+                age_k = round(idx_seg * 10 + sub * 1.25, 2)
+                val_k = circle_map.get(age_k)
+                if val_k is None:
+                    continue
+                t = sub / 8.0
+                px = p_start[0] + seg_dx * t + nx_out * 3.8
+                py = p_start[1] + seg_dy * t + ny_out * 3.8
+                is_mid5 = (sub == 4)
+                lbl = f"{int(age_k)}л: {val_k}" if is_mid5 else str(val_k)
+                pdf.set_font("CustomSans", "B" if is_mid5 else "", size=5.2 if is_mid5 else 4.7)
+                pdf.set_text_color(45, 45, 50) if is_mid5 else pdf.set_text_color(95, 95, 100)
+                pdf.set_xy(px - 6, py - 1.8)
+                pdf.cell(12, 3.6, lbl, align="C")
+
+    
 
 def draw_pythagoras_grid(pdf: FPDF, x0: float, y0: float, pyth: dict) -> None:
     cell_w = 24.0
@@ -879,38 +1005,37 @@ def generate_matrix_pdf_bytes(title: str, subtitle: str, matrix_core: dict, pyth
     pdf.multi_cell(pdf.epw - 12, 5.2, subtitle, align="C")
     pdf.set_y(start_y + box_h + 6)
 
-    # Визуальный блок: Схема Матрицы слева + Квадрат Пифагора (или Ключевые коды) справа
+    # Визуальный блок: Каноническая Матрица по центру + Квадрат Пифагора ниже
     sec_y = pdf.get_y()
-    pdf.set_font("CustomSans", "B", size=9.5)
+    pdf.set_font("CustomSans", "B", size=10)
     pdf.set_text_color(75, 50, 35)
     pdf.set_xy(pdf.l_margin, sec_y)
-    pdf.cell(82, 6, "СХЕМА 22 ЭНЕРГИЙ (МАТРИЦА)", align="C")
+    pdf.cell(pdf.epw, 6, "КАРТА 22 ЭНЕРГИЙ И ВОЗРАСТНАЯ ШКАЛА (МАТРИЦА СУДЬБЫ)", align="C")
 
+    draw_octagon_matrix(pdf, pdf.w / 2, sec_y + 52, 41.0, matrix_core)
+
+    after_mat_y = sec_y + 102
     if pyth_data:
-        pdf.set_xy(pdf.l_margin + 92, sec_y)
-        pdf.cell(76, 6, f"КВАДРАТ ПИФАГОРА (Число судьбы: {pyth_data['life_path']})", align="C")
-        draw_octagon_matrix(pdf, pdf.l_margin + 41, sec_y + 34, 24.5, matrix_core["raw"])
-        draw_pythagoras_grid(pdf, pdf.l_margin + 94, sec_y + 9, pyth_data)
+        pdf.set_xy(pdf.l_margin, after_mat_y)
+        pdf.set_font("CustomSans", "B", size=9.5)
+        pdf.set_text_color(75, 50, 35)
+        pdf.cell(pdf.epw, 6, f"КВАДРАТ ПИФАГОРА (Число судьбы: {pyth_data['life_path']}  |  Рабочие числа: {pyth_data['work_nums']})", align="C")
+        draw_pythagoras_grid(pdf, (pdf.w - 72.0) / 2, after_mat_y + 7, pyth_data)
+        pdf.set_y(after_mat_y + 56)
     else:
-        pdf.set_xy(pdf.l_margin + 90, sec_y)
-        pdf.cell(80, 6, "КЛЮЧЕВЫЕ КОДЫ СОЮЗА", align="C")
-        draw_octagon_matrix(pdf, pdf.l_margin + 41, sec_y + 34, 24.5, matrix_core["raw"])
-        codes_lines = [
-            f"Центр союза: {matrix_core['center']}",
-            f"Визитка пары: {matrix_core['visit_card']}",
-            f"Код силы: {matrix_core['power_code']}",
-            f"Таланты: {matrix_core['talents']}",
-            f"Линия финансов: {matrix_core['finance_line']}",
-            f"Точка баланса: {matrix_core['balance_point']}",
-        ]
-        pdf.set_xy(pdf.l_margin + 90, sec_y + 10)
-        pdf.set_font("CustomSans", size=9)
+        pdf.set_xy(pdf.l_margin, after_mat_y)
+        pdf.set_font("CustomSans", "B", size=9.5)
+        pdf.set_text_color(75, 50, 35)
+        pdf.cell(pdf.epw, 6, "КЛЮЧЕВЫЕ КОДЫ СОЮЗА", align="C", new_x="LMARGIN", new_y="NEXT")
+        codes_line = (
+            f"Центр союза: {matrix_core['center']}  |  Визитка: {matrix_core['visit_card']}  |  "
+            f"Таланты: {matrix_core['talents']}  |  Финансы: {matrix_core['finance_line']}  |  Баланс: {matrix_core['balance_point']}"
+        )
+        pdf.set_font("CustomSans", size=8.8)
         pdf.set_text_color(55, 45, 38)
-        for cl in codes_lines:
-            pdf.set_x(pdf.l_margin + 90)
-            pdf.cell(80, 6.8, cl, new_x="LMARGIN", new_y="NEXT")
+        pdf.multi_cell(pdf.epw, 5.2, codes_line, align="C")
+        pdf.set_y(pdf.get_y() + 3)
 
-    pdf.set_y(sec_y + 66)
     draw_matrix_ornament(pdf)
     pdf.ln(6)
 
@@ -1272,6 +1397,7 @@ async def cb_show_sample_intro(callback: types.CallbackQuery):
         "📄 А в полном платном разборе (6 сфер + 2 личных вопроса) бот собирает всё это в именную PDF-книгу со схемами на 8–10 страниц.\n\n"
         "✍️ Теперь введи свою дату рождения в формате ДД.ММ.ГГГГ — и я бесплатно соберу твой стартовый портрет 👇"
     )
+
 
 @dp.callback_query(F.data == "m_cancel")
 async def cb_cancel(callback: types.CallbackQuery, state: FSMContext):

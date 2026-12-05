@@ -896,27 +896,24 @@ def draw_octagon_matrix(pdf: FPDF, cx: float, cy: float, radius: float, matrix_c
     # Символы ♥ и $
     pdf.set_font("CustomSans", "B", size=8.5)
     pdf.set_text_color(215, 45, 45)
-    pdf.set_xy(rx - 5.5, ry - 6.0)
+    pdf.set_xy(rx - 5.8, ry - 5.8)
     pdf.cell(6, 5, "♥", align="C")
     pdf.set_text_color(85, 185, 75)
-    pdf.set_xy(fx - 4.0, fy - 7.5)
+    pdf.set_xy(fx - 3.5, fy - 8.2)
     pdf.cell(6, 5, "$", align="C")
 
     # Центральный жёлтый круг + подпись ЗОНА КОМФОРТА
     draw_node(cx, cy, 5.2, center, (248, 222, 95), (185, 145, 45), (35, 30, 20), 9.5)
-    pdf.set_font("CustomSans", size=4.6)
+    pdf.set_fill_color(255, 255, 255)
+    pdf.set_xy(cx - 12, cy + 5.7)
+    pdf.set_font("CustomSans", size=4.4)
     pdf.set_text_color(75, 70, 65)
-    pdf.set_xy(cx - 14, cy + 5.8)
-    pdf.cell(28, 3.5, "ЗОНА КОМФОРТА", align="C")
+    pdf.cell(24, 3.2, "ЗОНА КОМФОРТА", align="C", fill=True)
 
-    # Возрастная шкала по внешнему периметру (0–80 лет)
+    # Возрастная шкала по внешнему периметру (0–80 лет) без наложений
     outer_data = matrix_core.get("outer", {})
     circle_map = outer_data.get("circle", {})
     if circle_map:
-        age_marks = [
-            (5.0, "5 лет"), (15.0, "15 лет"), (25.0, "25 лет"), (35.0, "35 лет"),
-            (45.0, "45 лет"), (55.0, "55 лет"), (65.0, "65 лет"), (75.0, "75 лет"),
-        ]
         for idx_seg in range(8):
             p_start = pts_oct[idx_seg]
             p_end = pts_oct[(idx_seg + 1) % 8]
@@ -930,15 +927,22 @@ def draw_octagon_matrix(pdf: FPDF, cx: float, cy: float, radius: float, matrix_c
                 val_k = circle_map.get(age_k)
                 if val_k is None:
                     continue
-                t = sub / 8.0
-                px = p_start[0] + seg_dx * t + nx_out * 3.8
-                py = p_start[1] + seg_dy * t + ny_out * 3.8
+                t = 0.16 + (sub - 1) * (0.68 / 6.0)
+                px = p_start[0] + seg_dx * t + nx_out * 3.1
+                py = p_start[1] + seg_dy * t + ny_out * 3.1
                 is_mid5 = (sub == 4)
-                lbl = f"{int(age_k)}л: {val_k}" if is_mid5 else str(val_k)
-                pdf.set_font("CustomSans", "B" if is_mid5 else "", size=5.2 if is_mid5 else 4.7)
-                pdf.set_text_color(45, 45, 50) if is_mid5 else pdf.set_text_color(95, 95, 100)
-                pdf.set_xy(px - 6, py - 1.8)
-                pdf.cell(12, 3.6, lbl, align="C")
+                pdf.set_font("CustomSans", "B" if is_mid5 else "", size=5.5 if is_mid5 else 4.8)
+                pdf.set_text_color(30, 30, 35) if is_mid5 else pdf.set_text_color(85, 85, 92)
+                pdf.set_xy(px - 3.5, py - 1.6)
+                pdf.cell(7.0, 3.2, str(val_k), align="C")
+
+                if is_mid5:
+                    ax = p_start[0] + seg_dx * 0.5 + nx_out * 7.4
+                    ay = p_start[1] + seg_dy * 0.5 + ny_out * 7.4
+                    pdf.set_font("CustomSans", size=5.0)
+                    pdf.set_text_color(110, 95, 80)
+                    pdf.set_xy(ax - 7.0, ay - 1.7)
+                    pdf.cell(14.0, 3.4, f"{int(age_k)} лет", align="C")
 
     
 

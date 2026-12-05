@@ -1497,8 +1497,8 @@ async def process_own_date(message: types.Message, state: FSMContext):
         
 def personal_stage_kb(current_stage: int, is_free_intro: bool = False, left_q: int = 0) -> InlineKeyboardMarkup:
     rows = []
-    if is_free_intro and current_stage == 1:
-        rows.append([InlineKeyboardButton(text="🔓 Открыть полный Личный разбор (все 6 пунктов)", callback_data="unlock_personal_full")])
+       if is_free_intro and current_stage == 1:
+        rows.append([InlineKeyboardButton(text="🔓 Открыть остальные 5 пунктов (пункт 2 из 6)", callback_data="unlock_personal_full")])
     elif current_stage < 6:
         nxt = current_stage + 1
         rows.append([InlineKeyboardButton(text=f"👉 Открыть пункт {STAGE_NAMES[nxt]}", callback_data=f"mstage_{nxt}")])
@@ -1529,6 +1529,7 @@ async def deliver_personal_stage(target_msg: types.Message, uid: int, date_str: 
         hint_txt = "" if is_free_intro else (SAVE_HINT if stage == 6 else SAVE_HINT_PARTIAL)
         clean_body = header + raw_text + hint_txt
         if is_free_intro and stage == 1:
+            save_followup_state(uid, clean_body, 2, update_ts=True)
             left_q = 0
             footer = "\n\n👇 Хочешь открыть остальные 5 пунктов (творчество и хобби, стиль за рулём, привычки, деньги и границы, 7 чакр и темперамент, переезд и прогноз)? Нажми кнопку ниже:"
         else:
@@ -1577,7 +1578,7 @@ async def cb_unlock_personal_full(callback: types.CallbackQuery):
         return
     cursor.execute("UPDATE users SET active_matrix_date = ? WHERE user_id = ?", (bdate, uid))
     conn.commit()
-    await deliver_personal_stage(callback.message, uid, bdate, stage=1, is_free_intro=False, refund_on_fail=True)
+    await deliver_personal_stage(callback.message, uid, bdate, stage=2, is_free_intro=False, refund_on_fail=True)
 
 
 @dp.message(F.text == "🧬 Личный разбор (6 пунктов)")

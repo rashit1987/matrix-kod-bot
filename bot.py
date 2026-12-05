@@ -1124,6 +1124,7 @@ def save_followup_state(user_id: int, report_text: str, left: int, update_ts: bo
     conn.commit()
 
 
+
 LAST_SPEND_TS: dict[int, float] = {}
 
 
@@ -1340,7 +1341,7 @@ async def deliver_personal_stage(target_msg: types.Message, uid: int, date_str: 
         m = calculate_matrix_verified(*parsed)
         raw_text = await generate_personal_stage(m, stage, gender=gender, name=cname, force_neutral=is_other)
         header = f"🧬 ЛИЧНЫЙ РАЗБОР ({date_str}) • {STAGE_NAMES[stage].upper()} ({stage}/6)\n\n"
-        clean_body = header + raw_text + SAVE_HINT
+        clean_body = header + raw_text + ("" if is_free_intro else SAVE_HINT)
         if is_free_intro and stage == 1:
             left_q = 0
             footer = "\n\n👇 Хочешь открыть остальные 5 пунктов (творчество и хобби, стиль за рулём, привычки, деньги и границы, 7 чакр и темперамент, переезд и прогноз)? Нажми кнопку ниже:"

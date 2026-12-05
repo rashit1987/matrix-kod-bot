@@ -1466,7 +1466,7 @@ async def menu_personal(message: types.Message, state: FSMContext):
     rows.append([InlineKeyboardButton(text=f"📅 Разобрать другого человека — {cost_tag}", callback_data="ask_other_date")])
     rows.append([InlineKeyboardButton(text="✏️ Ошибка в дате? Изменить мою дату", callback_data="change_own_date")])
     rows.append([InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")])
-       await message.answer(
+    await message.answer(
         f"🧬 ЛИЧНЫЙ РАЗБОР (6 ПУНКТОВ + КВАДРАТ ПИФАГОРА + PDF-КНИГА)\n\n"
         "Внутри: отдых и хобби, таланты и стиль за рулём, скрытые привычки, дело по душе и границы, 7 чакр и темперамент, переезд и прогноз на год + 2 уточняющих вопроса и готовая именная PDF-книга со схемами в финале 👇",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),

@@ -2248,9 +2248,11 @@ async def process_followup_q(message: types.Message, state: FSMContext):
         updated_ctx = f"{report_ctx}\n\n💬 Уточняющий вопрос: {q_txt}\n\n{ans}"
         save_followup_state(uid, updated_ctx, new_left, update_ts=False)
         await state.clear()
-        await wait_msg.edit_text(f"💬 ОТВЕТ ПО РАЗБОРУ:\n\n{ans}", reply_markup=followup_keyboard(new_left))
-    except Exception as e:
-        await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй ещё раз.")
+        chunks = split_chunks(f"💬 ОТВЕТ ПО РАЗБОРУ:\n\n{ans}", limit=3850)
+        kb = followup_keyboard(new_left)
+        await wait_msg.edit_text(chunks[0], reply_markup=kb if len(chunks) == 1 else None)
+        for idx, ch in enumerate(chunks[1:], 1):
+            await message.answer(ch, reply_markup=kb if idx == len(chunks) - 1 else None)
 
 async def send_pdf_from_text(target_msg: types.Message, uid: int, rep_text: str):
     cursor.execute("SELECT birth_date, active_matrix_date FROM users WHERE user_id = ?", (uid,))

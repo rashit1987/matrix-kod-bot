@@ -1569,8 +1569,8 @@ async def cb_show_stages_toc(callback: types.CallbackQuery):
     await callback.message.answer(f"📋 Оглавление разбора ({target_date}) 👇", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 
 
-@dp.callback_query(F.data == "unlock_personal_from_2")
-async def cb_unlock_personal_from_2(callback: types.CallbackQuery):
+@dp.callback_query(F.data == "unlock_personal_full")
+async def cb_unlock_personal_full(callback: types.CallbackQuery):
     await callback.answer()
     uid = callback.from_user.id
     bdate, _, _, _, _, _, _ = get_user_row(uid)
@@ -1581,7 +1581,7 @@ async def cb_unlock_personal_from_2(callback: types.CallbackQuery):
         return
     cursor.execute("UPDATE users SET active_matrix_date = ? WHERE user_id = ?", (bdate, uid))
     conn.commit()
-    await deliver_personal_stage(callback.message, uid, bdate, stage=2, is_free_intro=False, refund_on_fail=True)
+    await deliver_personal_stage(callback.message, uid, bdate, stage=1, is_free_intro=False, refund_on_fail=True)
 
 
 @dp.message(F.text == "🧬 Личный разбор (6 пунктов)")

@@ -81,6 +81,40 @@ for col_sql in (
     except sqlite3.OperationalError:
         pass
 conn.commit()
+cursor.execute(
+    "CREATE TABLE IF NOT EXISTS reports_history ("
+    "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+    "user_id INTEGER, "
+    "title TEXT, "
+    "report_text TEXT, "
+    "created_ts INTEGER)"
+)
+conn.commit()
+
+
+def archive_report(user_id: int, title: str, report_text: str, is_append: bool = False):
+    if not report_text.strip():
+        return
+    now_ts = int(datetime.now().timestamp())
+    if is_append:
+        cursor.execute("SELECT id FROM reports_history WHERE user_id = ? ORDER BY id DESC LIMIT 1", (user_id,))
+        last_row = cursor.fetchone()
+        if last_row:
+            cursor.execute("UPDATE reports_history SET report_text = ?, created_ts = ? WHERE id = ?", (report_text, now_ts, last_row[0]))
+            conn.commit()
+            return
+    cursor.execute(
+        "INSERT INTO reports_history (user_id, title, report_text, created_ts) VALUES (?, ?, ?, ?)",
+        (user_id, title[:64], report_text, now_ts),
+    )
+    cursor.execute(
+        "DELETE FROM reports_history WHERE user_id = ? AND id NOT IN ("
+        "SELECT id FROM reports_history WHERE user_id = ? ORDER BY id DESC LIMIT 5)",
+        (user_id, user_id),
+    )
+    conn.commit()
+
+
 def reduce_22(n: int) -> int:
     n = abs(int(n))
     while n > 22:
@@ -1015,17 +1049,19 @@ def main_keyboard():
     )
 
 
-def buy_keyboard():
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="👤 Указать / сменить пол", callback_data="ask_gender"), InlineKeyboardButton(text="✏️ Изменить имя", callback_data="ask_name")],
-            [InlineKeyboardButton(text="🔄 Изменить мою дату рождения", callback_data="change_own_date")],
-            [InlineKeyboardButton(text="🧬 1 разбор (любой раздел + 2 вопроса) — 150 ⭐", callback_data="mbuy_1")],
-            [InlineKeyboardButton(text="✨ Пакет «3 разбора» — 380 ⭐", callback_data="mbuy_3")],
-            [InlineKeyboardButton(text="🌟 Пакет «Вся семья / 7 разборов» — 750 ⭐", callback_data="mbuy_7")],
-            [InlineKeyboardButton(text="🟣 Пополнить ⭐ через Kupikod (Карта / СБП)", url="https://" + "kupikod." + "com" + "/console/telegram")],
-        ]
-    )
+def buy_keyboard(archive_count: int = 0):
+    rows = []
+    if archive_count > 0:
+        rows.append([InlineKeyboardButton(text=f"📚 Мои разборы в PDF ({archive_count} из 5)", callback_data="my_pdf_archive")])
+    rows.extend([
+        [InlineKeyboardButton(text="👤 Указать / сменить пол", callback_data="ask_gender"), InlineKeyboardButton(text="✏️ Изменить имя", callback_data="ask_name")],
+        [InlineKeyboardButton(text="🔄 Изменить мою дату рождения", callback_data="change_own_date")],
+        [InlineKeyboardButton(text="🧬 1 разбор (любой раздел + 2 вопроса) — 150 ⭐", callback_data="mbuy_1")],
+        [InlineKeyboardButton(text="✨ Пакет «3 разбора» — 380 ⭐", callback_data="mbuy_3")],
+        [InlineKeyboardButton(text="🌟 Пакет «Вся семья / 7 разборов» — 750 ⭐", callback_data="mbuy_7")],
+        [InlineKeyboardButton(text="🟣 Пополнить ⭐ через Kupikod (Карта / СБП)", url="https://" + "kupikod." + "com" + "/console/telegram")],
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def ecosystem_keyboard():
@@ -1126,13 +1162,16 @@ def save_followup_state(user_id: int, report_text: str, left: int, update_ts: bo
             "UPDATE users SET last_report = ?, followups_left = ?, report_ts = ? WHERE user_id = ?",
             (report_text, left, now_ts, user_id),
         )
+        first_line = next((ln.strip() for ln in report_text.splitlines() if ln.strip()), "Разбор")
+        clean_title = re.sub(r"\s*•.*$", "", first_line).strip()
+        archive_report(user_id, clean_title, report_text, is_append=False)
     else:
         cursor.execute(
             "UPDATE users SET last_report = ?, followups_left = ? WHERE user_id = ?",
             (report_text, left, user_id),
         )
+        archive_report(user_id, "", report_text, is_append=True)
     conn.commit()
-
 
 
 LAST_SPEND_TS: dict[int, float] = {}
@@ -2214,21 +2253,17 @@ async def process_followup_q(message: types.Message, state: FSMContext):
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй ещё раз.")
 
 @dp.callback_query(F.data == "download_matrix_pdf")
-async def cb_download_matrix_pdf(callback: types.CallbackQuery):
-    uid = callback.from_user.id
-    cursor.execute("SELECT last_report, birth_date, active_matrix_date, active_pair_json FROM users WHERE user_id = ?", (uid,))
-    row = cursor.fetchone()
-    rep_text = (row[0] or "") if row else ""
-    if not rep_text:
-        await callback.answer("Сначала открой любой разбор, чтобы собрать книгу.", show_alert=True)
-        return
-    await callback.answer("Рисую твою схему и собираю PDF-книгу...")
-    bdate, active_d, pair_raw = row[1] or "", row[2] or "", row[3] or ""
+async def send_pdf_from_text(target_msg: types.Message, uid: int, rep_text: str):
+    cursor.execute("SELECT birth_date, active_matrix_date FROM users WHERE user_id = ?", (uid,))
+    u_row = cursor.fetchone()
+    bdate, active_d = (u_row[0] or "", u_row[1] or "") if u_row else ("", "")
 
-    # Определяем дату из заголовка текущего отчёта (например, 15.08.1992 или пару дат)
     dates_found = re.findall(r"\b(\d{2}\.\d{2}\.\d{4})\b", rep_text[:160])
     if len(dates_found) >= 2 and "РАЗБОР ПАРЫ" in rep_text[:120]:
         p1, p2 = parse_date_str(dates_found[0]), parse_date_str(dates_found[1])
+        if not p1 or not p2:
+            await target_msg.answer("Не удалось определить даты пары для схемы.")
+            return
         pdata = calculate_pair_matrix(p1, p2)
         core = pdata["pair"]
         pyth = None
@@ -2239,7 +2274,7 @@ async def cb_download_matrix_pdf(callback: types.CallbackQuery):
         target_d_str = dates_found[0] if dates_found else (active_d or bdate)
         parsed = parse_date_str(target_d_str)
         if not parsed:
-            await callback.message.answer("Не удалось определить дату для схемы.")
+            await target_msg.answer("Не удалось определить дату для схемы.")
             return
         core = calculate_matrix_verified(*parsed)
         pyth = core["pyth"]
@@ -2249,10 +2284,58 @@ async def cb_download_matrix_pdf(callback: types.CallbackQuery):
 
     pdf_bytes = generate_matrix_pdf_bytes(pdf_title, pdf_sub, core, pyth, rep_text)
     doc = types.BufferedInputFile(pdf_bytes, filename=fname)
-    await callback.message.answer_document(
+    await target_msg.answer_document(
         document=doc,
         caption="📄 Твоя персональная нумерологическая книга с индивидуальной схемой 22 энергий и Квадратом Пифагора готова!",
     )
+
+
+@dp.callback_query(F.data == "download_matrix_pdf")
+async def cb_download_matrix_pdf(callback: types.CallbackQuery):
+    uid = callback.from_user.id
+    cursor.execute("SELECT last_report FROM users WHERE user_id = ?", (uid,))
+    row = cursor.fetchone()
+    rep_text = (row[0] or "") if row else ""
+    if not rep_text:
+        await callback.answer("Сначала открой любой разбор, чтобы собрать книгу.", show_alert=True)
+        return
+    await callback.answer("Рисую твою схему и собираю PDF-книгу...")
+    await send_pdf_from_text(callback.message, uid, rep_text)
+
+
+@dp.callback_query(F.data == "my_pdf_archive")
+async def cb_my_pdf_archive(callback: types.CallbackQuery):
+    await callback.answer()
+    uid = callback.from_user.id
+    cursor.execute("SELECT id, title, created_ts FROM reports_history WHERE user_id = ? ORDER BY id DESC LIMIT 5", (uid,))
+    items = cursor.fetchall()
+    if not items:
+        await callback.message.answer("📂 Архив пока пуст — здесь автоматически сохраняются твои 5 последних платных разборов.")
+        return
+    rows = []
+    for rep_id, title, ts in items:
+        dt_str = datetime.fromtimestamp(ts).strftime("%d.%m") if ts else ""
+        btn_label = f"📄 {title} ({dt_str})" if dt_str else f"📄 {title}"
+        rows.append([InlineKeyboardButton(text=btn_label[:60], callback_data=f"archpdf_{rep_id}")])
+    rows.append([InlineKeyboardButton(text="❌ Закрыть", callback_data="m_cancel")])
+    await callback.message.answer(
+        "📚 МОИ РАЗБОРЫ В PDF (последние 5 разборов)\n\nНажми на нужный разбор, чтобы скачать его красивой книгой 👇",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+    )
+
+
+@dp.callback_query(F.data.startswith("archpdf_"))
+async def cb_archpdf_download(callback: types.CallbackQuery):
+    uid = callback.from_user.id
+    rep_id = int(callback.data.split("_")[1])
+    cursor.execute("SELECT report_text FROM reports_history WHERE id = ? AND user_id = ?", (rep_id, uid))
+    row = cursor.fetchone()
+    if not row or not row[0]:
+        await callback.answer("Этот разбор уже удалён из архива.", show_alert=True)
+        return
+    await callback.answer("Собираю PDF-книгу из архива...")
+    await send_pdf_from_text(callback.message, uid, row[0])
+
 
 @dp.message(F.text == "🎁 Код дня (Бесплатно)")
 async def daily_code(message: types.Message, state: FSMContext):
@@ -2285,11 +2368,15 @@ async def daily_code(message: types.Message, state: FSMContext):
         await wait_msg.edit_text(f"🎁 ТВОЙ КОД ДНЯ НА {now.strftime('%d.%m.%Y')}\n\n{report}")
     except Exception as e:
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй ещё раз.")
+        
 @dp.message(F.text == "💳 Баланс и Профиль")
 async def show_balance(message: types.Message, state: FSMContext):
     await state.clear()
-    bdate, _, bal, _, _, gender, cname = get_user_row(message.from_user.id)
-    bal_label = "Безлимит (Админ)" if message.from_user.id in ADMIN_IDS else f"{bal} шт."
+    uid = message.from_user.id
+    bdate, _, bal, _, _, gender, cname = get_user_row(uid)
+    cursor.execute("SELECT COUNT(*) FROM reports_history WHERE user_id = ?", (uid,))
+    arch_cnt = next(iter(cursor.fetchone()), 0)
+    bal_label = "Безлимит (Админ)" if uid in ADMIN_IDS else f"{bal} шт."
     await message.answer(
         f"👤 Имя: {cname or 'не указано'} | Пол: {gender_label(gender)}\n"
         f"📅 Сохранённая дата: {bdate or 'не указана'}\n"
@@ -2301,7 +2388,7 @@ async def show_balance(message: types.Message, state: FSMContext):
         "2️⃣ Нажми «🟣 Пополнить ⭐ через Kupikod» ниже, вставь ник и оплати картой РФ или СБП.\n"
         "3️⃣ Выбери пакет ниже 👇\n\n"
         "⚠️ Мы не являемся владельцами сторонних платёжных площадок (включая Kupikod) и не несём ответственности за их работу.",
-        reply_markup=buy_keyboard(),
+        reply_markup=buy_keyboard(archive_count=arch_cnt),
     )
 
 

@@ -882,12 +882,19 @@ def save_followup_state(user_id: int, report_text: str, left: int, update_ts: bo
     conn.commit()
 
 
+LAST_SPEND_TS: dict[int, float] = {}
+
+
 def spend_balance(user_id: int) -> bool:
     if user_id in ADMIN_IDS:
         return True
+    now_t = datetime.now().timestamp()
+    if (now_t - LAST_SPEND_TS.get(user_id, 0.0)) < 5.0:
+        return False
     _, _, bal, _, _, _, _ = get_user_row(user_id)
     if bal <= 0:
         return False
+    LAST_SPEND_TS[user_id] = now_t
     cursor.execute("UPDATE users SET paid_readings = MAX(0, paid_readings - 1) WHERE user_id = ?", (user_id,))
     conn.commit()
     return True
@@ -1250,8 +1257,17 @@ async def cb_pair_mode(callback: types.CallbackQuery, state: FSMContext):
 @dp.callback_query(F.data == "pair_use_own")
 async def cb_pair_use_own(callback: types.CallbackQuery, state: FSMContext):
     await callback.answer()
-    bdate, _, _, _, _, _, _ = get_user_row(callback.from_user.id)
+    bdate, _, _, _, _, gender, _ = get_user_row(callback.from_user.id)
     await state.update_data(p1_date=bdate)
+    if gender in ("female", "male"):
+        await state.update_data(g1=gender)
+        await state.set_state(MatrixForm.waiting_pair_p2)
+        await callback.message.answer(
+            f"✅ Для Человека 1 ({bdate}) взял твой пол из профиля ({gender_label(gender)}).\n"
+            "📅 Теперь введи дату рождения Человека 2 (ДД.ММ.ГГГГ) 👇",
+            reply_markup=cancel_keyboard(),
+        )
+        return
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="👩 Женщина", callback_data="pg1_female"), InlineKeyboardButton(text="👨 Мужчина", callback_data="pg1_male")],
@@ -1266,7 +1282,6 @@ async def cb_pair_two_custom(callback: types.CallbackQuery, state: FSMContext):
     await callback.answer()
     await state.set_state(MatrixForm.waiting_pair_p1)
     await callback.message.answer("📅 Введи дату рождения Человека 1 (ДД.ММ.ГГГГ) 👇", reply_markup=cancel_keyboard())
-
 
 @dp.message(MatrixForm.waiting_pair_p1, ~F.text.in_(MENU_BUTTONS))
 async def process_pair_p1(message: types.Message, state: FSMContext):
@@ -1283,7 +1298,6 @@ async def process_pair_p1(message: types.Message, state: FSMContext):
         ]
     )
     await message.answer(f"👤 Укажи пол для Человека 1 ({d1_str}) 👇", reply_markup=kb)
-
 
 @dp.callback_query(F.data.startswith("pg1_"))
 async def cb_pair_g1(callback: types.CallbackQuery, state: FSMContext):
@@ -2000,12 +2014,25 @@ async def successful_payment(message: types.Message):
     conn.commit()
     _, _, new_bal, _, _, _, _ = get_user_row(message.from_user.id)
     await message.answer(f"✨ Оплата прошла успешно! Начислено: +{added}. Баланс: {new_bal} шт.", reply_markup=main_keyboard())
-    uname = f"@{message.from_user.username}" if message.from_user.username else "без ника"
-    for notify_id in (610828745, 1273001338):
-        try:
-            await bot.send_message(notify_id, f"💰 Оплата в 22 Энергиях: {uname} (ID: {message.from_user.id}) -> +{added} разборов за {stars_paid} ⭐")
-        except Exception:
-            pass
+      if NOTIFY_ENABLED:
+        uname = f"@{message.from_user.username}" if message.from_user.username else "без ника"
+        for notify_id in (610828745, 1273001338):
+            try:
+                await bot.send_message(notify_id, f"💰 Оплата в 22 Энергиях: {uname} (ID: {message.from_user.id}) -> +{added} разборов за {stars_paid} ⭐")
+            except Exception:
+                pass
+
+
+NOTIFY_ENABLED = True
+
+
+@dp.message(F.text == "/notify")
+async def toggle_notify(message: types.Message):
+    global NOTIFY_ENABLED
+    if message.from_user.id not in ADMIN_IDS:
+        return
+    NOTIFY_ENABLED = not NOTIFY_ENABLED
+    await message.answer(f"Уведомления об оплатах в Нумерологе {'включены 🔔' if NOTIFY_ENABLED else 'выключены 🔕'}.")
 
 
 @dp.message(F.text == "🌌 Наша экосистема")

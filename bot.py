@@ -955,11 +955,16 @@ class MatrixForm(StatesGroup):
     waiting_custom_name = State()
 
 
+SAVE_HINT_PARTIAL = (
+    "\n\n📄 Готовая именная PDF-книга со всеми 6 пунктами, схемой и ответами на твои вопросы станет доступна сразу после открытия всех 6 этапов."
+)
+
 SAVE_HINT = (
-    "\n\n📄 Все открытые части этого разбора и ответы на твои вопросы можно скачать одной красивой именной PDF-книгой по кнопке ниже."
+    "\n\n📄 Полная именная PDF-книга со всеми открытыми разделами и ответами на твои вопросы уже собрана — скачай её по кнопке ниже."
     "\n\n🌌 А если захочешь посмотреть текущий период или ситуацию через карты Таро — заглядывай в @tarot12domov_bot: "
     "там большой астро-таро разбор сразу по всем 12 сферам жизни с 2 личными вопросами и PDF-книгой."
 )
+
 
 MENU_BUTTONS = {
     "🎁 Код дня (Бесплатно)",
@@ -1323,7 +1328,8 @@ def personal_stage_kb(current_stage: int, is_free_intro: bool = False, left_q: i
         rows.append([InlineKeyboardButton(text="📅 Разобрать другую дату", callback_data="ask_other_date")])
     if not is_free_intro:
         rows.append([InlineKeyboardButton(text="📋 Выбрать любой из 6 пунктов", callback_data="show_stages_toc")])
-        rows.append([InlineKeyboardButton(text="📄 Скачать разбор в PDF", callback_data="download_matrix_pdf")])
+        if current_stage == 6:
+            rows.append([InlineKeyboardButton(text="📄 Скачать полную книгу в PDF", callback_data="download_matrix_pdf")])
         if left_q > 0:
             rows.append([InlineKeyboardButton(text=f"💬 Уточняющий вопрос ({left_q} из 2)", callback_data="ask_followup")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -1341,8 +1347,8 @@ async def deliver_personal_stage(target_msg: types.Message, uid: int, date_str: 
     try:
         m = calculate_matrix_verified(*parsed)
         raw_text = await generate_personal_stage(m, stage, gender=gender, name=cname, force_neutral=is_other)
-        header = f"🧬 ЛИЧНЫЙ РАЗБОР ({date_str}) • {STAGE_NAMES[stage].upper()} ({stage}/6)\n\n"
-        clean_body = header + raw_text + ("" if is_free_intro else SAVE_HINT)
+        hint_txt = "" if is_free_intro else (SAVE_HINT if stage == 6 else SAVE_HINT_PARTIAL)
+        clean_body = header + raw_text + hint_txt
         if is_free_intro and stage == 1:
             left_q = 0
             footer = "\n\n👇 Хочешь открыть остальные 5 пунктов (творчество и хобби, стиль за рулём, привычки, деньги и границы, 7 чакр и темперамент, переезд и прогноз)? Нажми кнопку ниже:"
@@ -1376,6 +1382,7 @@ async def cb_show_stages_toc(callback: types.CallbackQuery):
     bdate, _, _, _, active_date, _, _ = get_user_row(uid)
     target_date = active_date or bdate
     rows = [[InlineKeyboardButton(text=f"📖 {STAGE_NAMES[i]}", callback_data=f"mstage_{i}")] for i in range(1, 7)]
+    rows.append([InlineKeyboardButton(text="📄 Скачать PDF по открытым пунктам", callback_data="download_matrix_pdf")])
     await callback.message.answer(f"📋 Оглавление разбора ({target_date}) 👇", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 
 
@@ -1641,8 +1648,8 @@ async def deliver_pair_stage(target_msg: types.Message, uid: int, p1_str: str, p
     try:
         pdata = calculate_pair_matrix(parsed1, parsed2)
         raw_text = await generate_pair_stage(pdata, mode, stage, g1=g1, g2=g2)
-        header = f"👥 РАЗБОР ПАРЫ ({p1_str} + {p2_str}) • {PAIR_STAGE_NAMES[stage].upper()} ({stage}/6)\n\n"
-        clean_body = header + raw_text + SAVE_HINT
+        hint_txt = SAVE_HINT if stage == 6 else SAVE_HINT_PARTIAL
+        clean_body = header + raw_text + hint_txt
         if stage == 1:
             save_followup_state(uid, clean_body, 2, update_ts=True)
         else:
@@ -1654,10 +1661,10 @@ async def deliver_pair_stage(target_msg: types.Message, uid: int, p1_str: str, p
         if stage < 6:
             rows.append([InlineKeyboardButton(text=f"👉 Этап {PAIR_STAGE_NAMES[stage + 1]}", callback_data=f"pstage_{stage + 1}")])
         rows.append([InlineKeyboardButton(text="📋 Выбрать любой из 6 этапов пары", callback_data="show_pair_toc")])
-        rows.append([InlineKeyboardButton(text="📄 Скачать разбор в PDF", callback_data="download_matrix_pdf")])
+        if stage == 6:
+            rows.append([InlineKeyboardButton(text="📄 Скачать полную книгу в PDF", callback_data="download_matrix_pdf")])
         if left_q > 0:
             rows.append([InlineKeyboardButton(text=f"💬 Уточняющий вопрос ({left_q} из 2)", callback_data="ask_followup")])
-        footer = (
             f"\n\n👇 Нажми кнопку ниже, чтобы открыть «{PAIR_STAGE_NAMES[stage + 1]}» (доплачивать не нужно):"
             if stage < 6 else "\n\n✅ Все 6 этапов разбора пары завершены!"
         )
@@ -1680,6 +1687,7 @@ async def cb_show_pair_toc(callback: types.CallbackQuery):
         await callback.message.answer("⏳ Активный разбор пары не найден. Нажми «👥 Разбор пары (2 даты)» в меню 👇")
         return
     rows = [[InlineKeyboardButton(text=f"📖 {PAIR_STAGE_NAMES[i]}", callback_data=f"pstage_{i}")] for i in range(1, 7)]
+    rows.append([InlineKeyboardButton(text="📄 Скачать PDF по открытым этапам", callback_data="download_matrix_pdf")])
     await callback.message.answer(f"📋 Этапы оплаченного разбора пары ({ap['p1']} + {ap['p2']}) 👇", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 
 

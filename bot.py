@@ -20,6 +20,8 @@ from aiogram.types import (
     ReplyKeyboardMarkup,
 )
 from openai import AsyncOpenAI
+from openai import AsyncOpenAI
+from fpdf import FPDF
 
 logging.basicConfig(level=logging.INFO)
 
@@ -699,7 +701,6 @@ async def generate_child_report(m: dict, audience: str) -> str:
     sys_p = build_system_prompt(force_neutral=True, has_minor=True)
     ans = await call_gemini(sys_p, f"{task}\n\nПроверенные цифры:\n{data_txt}", temp=0.65)
     return ans + UNIVERSAL_HELP_NOTE
-    from fpdf import FPDF
 
 
 class MatrixBookPDF(FPDF):

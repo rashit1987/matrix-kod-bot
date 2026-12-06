@@ -2760,6 +2760,38 @@ async def fallback_handler(message: types.Message, state: FSMContext):
     else:
         await message.answer("👇 Выбери нужный раздел на панели кнопок внизу:", reply_markup=main_keyboard())
 
+@dp.message(F.text.startswith("/broadcast"))
+async def cmd_broadcast(message: types.Message):
+    if message.from_user.id not in ADMIN_IDS:
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) < 3 or parts[1] not in ("all", "free", "paid"):
+        await message.answer(
+            "Формат: /broadcast <сегмент> <текст>\n"
+            "Сегменты:\n"
+            "• all — всем в базе\n"
+            "• free — кто ещё не покупал\n"
+            "• paid — кто уже оплачивал"
+        )
+        return
+    seg, text_to_send = parts[1], parts[2].strip()
+    if seg == "all":
+        cursor.execute("SELECT user_id FROM users")
+    elif seg == "paid":
+        cursor.execute("SELECT DISTINCT user_id FROM payments")
+    else:
+        cursor.execute("SELECT user_id FROM users WHERE user_id NOT IN (SELECT DISTINCT user_id FROM payments)")
+    uids = [r[0] for r in cursor.fetchall()]
+    status_msg = await message.answer(f"📣 Запускаю рассылку ({seg}) по {len(uids)} пользователям...")
+    sent, blocked = 0, 0
+    for uid in uids:
+        try:
+            await bot.send_message(uid, text_to_send)
+            sent += 1
+        except Exception:
+            blocked += 1
+        await asyncio.sleep(0.05)
+    await status_msg.edit_text(f"✅ Рассылка ({seg}) завершена!\n• Доставлено: {sent}\n• Не доставлено (блок/удалён): {blocked}")
 
 async def main():
     await bot.delete_webhook(drop_pending_updates=True)

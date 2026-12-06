@@ -46,7 +46,9 @@ ai_client = AsyncOpenAI(
 DATA_DIR = os.getenv("DATA_DIR", ".").strip() or "."
 os.makedirs(DATA_DIR, exist_ok=True)
 DB_PATH = os.path.join(DATA_DIR, "matrix_bot.db")
-conn = sqlite3.connect(DB_PATH)
+conn = sqlite3.connect(DB_PATH, timeout=30.0)
+conn.execute("PRAGMA journal_mode=WAL;")
+conn.execute("PRAGMA synchronous=NORMAL;")
 cursor = conn.cursor()
 cursor.execute(
     "CREATE TABLE IF NOT EXISTS users ("
@@ -2449,7 +2451,7 @@ async def send_pdf_from_text(target_msg: types.Message, uid: int, rep_text: str)
         pdf_sub = f"Дата рождения: {target_d_str}  |  Число судьбы: {pyth['life_path']}  |  Центр силы: {core['center']}"
         fname = f"Matrica_{target_d_str.replace('.', '_')}.pdf"
 
-    pdf_bytes = generate_matrix_pdf_bytes(pdf_title, pdf_sub, core, pyth, rep_text)
+    pdf_bytes = await asyncio.to_thread(generate_matrix_pdf_bytes, pdf_title, pdf_sub, core, pyth, rep_text)
     doc = types.BufferedInputFile(pdf_bytes, filename=fname)
     await target_msg.answer_document(
         document=doc,

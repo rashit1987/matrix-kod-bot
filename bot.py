@@ -68,6 +68,7 @@ cursor.execute(
     "gender TEXT DEFAULT '', "
     "custom_name TEXT DEFAULT '')"
 )
+
 for col_sql in (
     "ALTER TABLE users ADD COLUMN date_changes INTEGER DEFAULT 0",
     "ALTER TABLE users ADD COLUMN last_date_change_ts INTEGER DEFAULT 0",
@@ -78,12 +79,22 @@ for col_sql in (
     "ALTER TABLE users ADD COLUMN report_ts INTEGER DEFAULT 0",
     "ALTER TABLE users ADD COLUMN gender TEXT DEFAULT ''",
     "ALTER TABLE users ADD COLUMN custom_name TEXT DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN ref_source TEXT DEFAULT 'organic'",
 ):
     try:
         cursor.execute(col_sql)
     except sqlite3.OperationalError:
         pass
+cursor.execute(
+    "CREATE TABLE IF NOT EXISTS payments ("
+    "charge_id TEXT PRIMARY KEY, "
+    "user_id INTEGER, "
+    "amount INTEGER, "
+    "payload TEXT, "
+    "created_ts INTEGER)"
+)
 conn.commit()
+
 cursor.execute(
     "CREATE TABLE IF NOT EXISTS reports_history ("
     "id INTEGER PRIMARY KEY AUTOINCREMENT, "
@@ -1372,12 +1383,16 @@ def welcome_text(user_id: int) -> str:
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message, state: FSMContext):
     await state.clear()
+    parts = (message.text or "").split(maxsplit=1)
+    raw_ref = parts[1].strip() if len(parts) > 1 else ""
+    clean_ref = re.sub(r"[^a-zA-Z0-9_\-]", "", raw_ref)[:40] or "organic"
     auto_name = clean_tg_name(message.from_user.first_name)
     cursor.execute(
-        "INSERT OR IGNORE INTO users (user_id, username, birth_date, last_daily_date, paid_readings, free_intro_used, custom_name) VALUES (?, ?, '', '', 0, 0, ?)",
-        (message.from_user.id, message.from_user.username, auto_name),
+        "INSERT OR IGNORE INTO users (user_id, username, birth_date, last_daily_date, paid_readings, free_intro_used, custom_name, ref_source) VALUES (?, ?, '', '', 0, 0, ?, ?)",
+        (message.from_user.id, message.from_user.username, auto_name, clean_ref),
     )
     conn.commit()
+
     bdate, _, _, _, _, _, _ = get_user_row(message.from_user.id)
     await message.answer(welcome_text(message.from_user.id), reply_markup=main_keyboard())
     if not bdate:
@@ -2588,20 +2603,31 @@ async def pre_checkout(pre_checkout_q: PreCheckoutQuery):
 
 @dp.message(F.successful_payment)
 async def successful_payment(message: types.Message):
+    sp = message.successful_payment
+    uid = message.from_user.id
+    charge_id = sp.telegram_payment_charge_id or f"mat_{uid}_{int(datetime.now().timestamp())}"
+    cursor.execute("SELECT 1 FROM payments WHERE charge_id = ?", (charge_id,))
+    if cursor.fetchone():
+        return
     add_map = {"m_pack_1": 1, "m_pack_3": 3, "m_pack_7": 7}
-    added = add_map.get(message.successful_payment.invoice_payload, 0)
-    stars_paid = message.successful_payment.total_amount
-    cursor.execute("UPDATE users SET paid_readings = COALESCE(paid_readings, 0) + ? WHERE user_id = ?", (added, message.from_user.id))
+    added = add_map.get(sp.invoice_payload, 0)
+    stars_paid = sp.total_amount
+    cursor.execute(
+        "INSERT INTO payments (charge_id, user_id, amount, payload, created_ts) VALUES (?, ?, ?, ?, ?)",
+        (charge_id, uid, stars_paid, sp.invoice_payload or "", int(datetime.now().timestamp())),
+    )
+    cursor.execute("UPDATE users SET paid_readings = COALESCE(paid_readings, 0) + ? WHERE user_id = ?", (added, uid))
     conn.commit()
-    _, _, new_bal, _, _, _, _ = get_user_row(message.from_user.id)
+    _, _, new_bal, _, _, _, _ = get_user_row(uid)
     await message.answer(f"✨ Оплата прошла успешно! Начислено: +{added}. Баланс: {new_bal} шт.", reply_markup=main_keyboard())
     if NOTIFY_ENABLED:
         uname = f"@{message.from_user.username}" if message.from_user.username else "без ника"
         for notify_id in (610828745, 1273001338):
             try:
-                await bot.send_message(notify_id, f"💰 Оплата в 22 Энергиях: {uname} (ID: {message.from_user.id}) -> +{added} разборов за {stars_paid} ⭐")
+                await bot.send_message(notify_id, f"💰 Оплата в 22 Энергиях: {uname} (ID: {uid}) -> +{added} разборов за {stars_paid} ⭐")
             except Exception:
                 pass
+
 
 
 NOTIFY_ENABLED = True
@@ -2640,7 +2666,57 @@ async def bot_stats(message: types.Message):
     with_date = next(iter(cursor.fetchone()), 0)
     cursor.execute("SELECT COALESCE(SUM(paid_readings), 0) FROM users")
     bal_sum = next(iter(cursor.fetchone()), 0)
-    await message.answer(f"📊 СТАТИСТИКА:\n• Всего: {total}\n• С датой: {with_date}\n• Баланс разборов: {bal_sum}")
+    cursor.execute("SELECT COALESCE(SUM(amount), 0) FROM payments")
+    stars_sum = next(iter(cursor.fetchone()), 0)
+
+    cursor.execute(
+        "SELECT COALESCE(NULLIF(u.ref_source, ''), 'organic') AS src, "
+        "COUNT(DISTINCT u.user_id) AS u_cnt, "
+        "COUNT(DISTINCT p.user_id) AS buyers, "
+        "COALESCE(SUM(p.amount), 0) AS stars "
+        "FROM users u LEFT JOIN payments p ON u.user_id = p.user_id "
+        "GROUP BY src ORDER BY stars DESC, u_cnt DESC LIMIT 12"
+    )
+    rows = cursor.fetchall()
+    src_lines = ["\n📈 ТРАФИК И ОКУПАЕМОСТЬ (ТОП-12):"]
+    for src, u_cnt, buyers, stars in rows:
+        conv = round((buyers / u_cnt) * 100, 1) if u_cnt else 0.0
+        src_lines.append(f"• {src}: {u_cnt} юз. | {buyers} пок. ({conv}%) | {stars} ⭐")
+
+    await message.answer(
+        f"📊 СТАТИСТИКА НУМЕРОЛОГА:\n"
+        f"• Всего: {total} | С датой: {with_date}\n"
+        f"• Остаток разборов: {bal_sum}\n"
+        f"• Принято оплат: {stars_sum} ⭐"
+        + "\n".join(src_lines)
+    )
+
+
+@dp.message(F.text.startswith("/give_bonus"))
+async def cmd_give_bonus(message: types.Message):
+    if message.from_user.id not in ADMIN_IDS:
+        return
+    parts = (message.text or "").split()
+    if len(parts) < 3:
+        await message.answer("Формат: /give_bonus <user_id> <количество_разборов>\nПример: /give_bonus 123456789 1")
+        return
+    try:
+        target_uid = int(parts[1])
+        cnt = int(parts[2])
+    except ValueError:
+        await message.answer("ID и количество должны быть числами.")
+        return
+    cursor.execute(
+        "INSERT OR IGNORE INTO users (user_id, username, birth_date, last_daily_date, paid_readings, free_intro_used) VALUES (?, '', '', '', 0, 0)",
+        (target_uid,),
+    )
+    cursor.execute("UPDATE users SET paid_readings = COALESCE(paid_readings, 0) + ? WHERE user_id = ?", (cnt, target_uid))
+    conn.commit()
+    await message.answer(f"✅ Начислено +{cnt} разборов пользователю {target_uid}.")
+    try:
+        await bot.send_message(target_uid, f"🎁 Тебе начислен бонус от мастерской «Ветка Снов»: +{cnt} разбор(ов) на баланс! Выбирай любой раздел в меню 👇")
+    except Exception:
+        pass
 
 
 @dp.message(F.text == "/test_pay")

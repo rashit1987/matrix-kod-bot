@@ -27,6 +27,7 @@ logging.basicConfig(level=logging.INFO)
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 VSEGPT_API_KEY = os.getenv("VSEGPT_API_KEY", "").strip()
 DREAMCATCHERS_URL = os.getenv("DREAMCATCHERS_CHANNEL_URL", "https://" + "vetkasnov." + "ru").strip()
+REVIEWS_URL = os.getenv("REVIEWS_CHANNEL_URL", "https://" + "t." + "me/+qv6R8CrGz-gwODhi").strip()
 TARO_BOT_URL = "https://" + "t." + "me/taro_snov_bot"
 HOUSES_BOT_URL = "https://" + "t." + "me/tarot12domov_bot"
 SELF_BOT_URL = "https://" + "t." + "me/matrix_kod_ai_bot"
@@ -1200,6 +1201,7 @@ def ecosystem_keyboard():
             [InlineKeyboardButton(text="🌌 Большой расклад: 12 домов Таро", url=HOUSES_BOT_URL)],
             [InlineKeyboardButton(text="🔮 Таро и Сны с ИИ (расклады и сны)", url=TARO_BOT_URL)],
             [InlineKeyboardButton(text="🕸 Авторские ловцы снов (мастерская)", url=DREAMCATCHERS_URL)],
+            [InlineKeyboardButton(text="⭐ Отзывы о мастерской", url=REVIEWS_URL)],
         ]
     )
 
@@ -1222,6 +1224,7 @@ def followup_keyboard(left_q: int) -> InlineKeyboardMarkup:
     if left_q > 0:
         rows.append([InlineKeyboardButton(text=f"💬 Уточняющий вопрос ({left_q} из 2)", callback_data="ask_followup")])
     rows.append([InlineKeyboardButton(text="📄 Скачать разбор в PDF", callback_data="download_matrix_pdf")])
+    rows.append([InlineKeyboardButton(text="💬 Оставить отзыв о разборе", url=REVIEWS_URL)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -1513,6 +1516,7 @@ def personal_stage_kb(current_stage: int, is_free_intro: bool = False, left_q: i
         rows.append([InlineKeyboardButton(text="📋 Выбрать любой из 6 пунктов", callback_data="show_stages_toc")])
         if current_stage == 6:
             rows.append([InlineKeyboardButton(text="📄 Скачать полную книгу в PDF", callback_data="download_matrix_pdf")])
+            rows.append([InlineKeyboardButton(text="💬 Оставить отзыв о разборе", url=REVIEWS_URL)])
         if left_q > 0:
             rows.append([InlineKeyboardButton(text=f"💬 Уточняющий вопрос ({left_q} из 2)", callback_data="ask_followup")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -1861,6 +1865,7 @@ async def deliver_pair_stage(target_msg: types.Message, uid: int, p1_str: str, p
         rows.append([InlineKeyboardButton(text="📋 Выбрать любой из 6 этапов пары", callback_data="show_pair_toc")])
         if stage == 6:
             rows.append([InlineKeyboardButton(text="📄 Скачать полную книгу в PDF", callback_data="download_matrix_pdf")])
+            rows.append([InlineKeyboardButton(text="💬 Оставить отзыв о разборе", url=REVIEWS_URL)])
         if left_q > 0:
             rows.append([InlineKeyboardButton(text=f"💬 Уточняющий вопрос ({left_q} из 2)", callback_data="ask_followup")])
         footer = (

@@ -1201,7 +1201,6 @@ def ecosystem_keyboard():
             [InlineKeyboardButton(text="🌌 Большой расклад: 12 домов Таро", url=HOUSES_BOT_URL)],
             [InlineKeyboardButton(text="🔮 Таро и Сны с ИИ (расклады и сны)", url=TARO_BOT_URL)],
             [InlineKeyboardButton(text="🕸 Авторские ловцы снов (мастерская)", url=DREAMCATCHERS_URL)],
-            [InlineKeyboardButton(text="⭐ Отзывы о мастерской", url=REVIEWS_URL)],
         ]
     )
 

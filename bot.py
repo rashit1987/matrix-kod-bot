@@ -92,7 +92,11 @@ def check_safety_guard(text: str) -> str | None:
     norm = f" {raw.lower().replace('ё', 'е')} "
     if any(m in norm for m in CRISIS_MARKERS):
         return CRISIS_REPLY
-    if any(m in norm for m in ILLEGAL_MARKERS) or any(m in norm for m in POLITICS_RELIGION_MARKERS):
+    if (
+        any(m in norm for m in ILLEGAL_MARKERS)
+        or any(m in norm for m in POLITICS_RELIGION_MARKERS)
+        or any(m in norm for m in LGBT_MARKERS)
+    ):
         return ILLEGAL_REPLY
     return None
 

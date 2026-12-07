@@ -1634,17 +1634,21 @@ async def menu_personal(message: types.Message, state: FSMContext):
     cost_tag = "Безлимит" if uid in ADMIN_IDS else f"1 разбор (баланс: {bal})"
     rows = []
 _, left_q_chk = get_followup_state(uid)
-if parse_date_str(active_date) and left_q_chk > 0 and "1. Кто ты, отдых и хобби" not in get_followup_state(uid)[0]:
-        rows.append([InlineKeyboardButton(text=f"▶️ Продолжить активный разбор ({active_date}) — бесплатно", callback_data="show_stages_toc")])
-    rows.append([InlineKeyboardButton(text=f"✅ Мой разбор ({bdate}) — {cost_tag}", callback_data="unlock_personal_full")])
-    rows.append([InlineKeyboardButton(text=f"📅 Разобрать другого человека — {cost_tag}", callback_data="ask_other_date")])
-    rows.append([InlineKeyboardButton(text="✏️ Ошибка в дате? Изменить мою дату", callback_data="change_own_date")])
-    rows.append([InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")])
-    await message.answer(
-        f"🧬 ЛИЧНЫЙ РАЗБОР (6 ПУНКТОВ + КВАДРАТ ПИФАГОРА + PDF-КНИГА)\n\n"
-        "Внутри: отдых и хобби, таланты и стиль за рулём, скрытые привычки, дело по душе и границы, 7 чакр и темперамент, переезд и прогноз на год + 2 уточняющих вопроса и готовая именная PDF-книга со схемами в финале 👇",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
-    )
+        cost_tag = "Безлимит" if uid in ADMIN_IDS else f"1 разбор (баланс: {bal})"
+        rows = []
+        _, left_q_chk = get_followup_state(uid)
+        if parse_date_str(active_date) and left_q_chk > 0 and "1. Кто ты, отдых и хобби" not in get_followup_state(uid)[0]:
+            rows.append([InlineKeyboardButton(text=f"▶️ Продолжить активный разбор ({active_date}) — бесплатно", callback_data="show_stages_toc")])
+        rows.append([InlineKeyboardButton(text=f"✅ Мой разбор ({bdate}) - {cost_tag}", callback_data="unlock_personal_full")])
+        rows.append([InlineKeyboardButton(text=f"🗓 Разобрать другого человека - {cost_tag}", callback_data="ask_other_date")])
+        rows.append([InlineKeyboardButton(text="✏️ Ошибка в дате? Изменить мою дату", callback_data="change_own_date")])
+        rows.append([InlineKeyboardButton(text="❌ Отмена / В меню", callback_data="m_cancel")])
+        await message.answer(
+            f"🧬 ЛИЧНЫЙ РАЗБОР (6 ПУНКТОВ + КВАДРАТ ПИФАГОРА + PDF-КНИГА)\n\n"
+            "Внутри: отдых и хобби, таланты и стиль за рулём, скрытые привычки, дело по душе и границы, 7 чакр и темперамент, переезд и прогноз на год + 2 уточняющих вопроса и готовая именная PDF-книга.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+        )
+
 
 
 @dp.callback_query(F.data.startswith("mstage_"))

@@ -1633,7 +1633,8 @@ async def menu_personal(message: types.Message, state: FSMContext):
         return
     cost_tag = "Безлимит" if uid in ADMIN_IDS else f"1 разбор (баланс: {bal})"
     rows = []
-    if parse_date_str(active_date):
+_, left_q_chk = get_followup_state(uid)
+if parse_date_str(active_date) and left_q_chk > 0 and "1. Кто ты, отдых и хобби" not in get_followup_state(uid)[0]:
         rows.append([InlineKeyboardButton(text=f"▶️ Продолжить активный разбор ({active_date}) — бесплатно", callback_data="show_stages_toc")])
     rows.append([InlineKeyboardButton(text=f"✅ Мой разбор ({bdate}) — {cost_tag}", callback_data="unlock_personal_full")])
     rows.append([InlineKeyboardButton(text=f"📅 Разобрать другого человека — {cost_tag}", callback_data="ask_other_date")])

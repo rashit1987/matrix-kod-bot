@@ -4,7 +4,7 @@ import logging
 import os
 import re
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import quote
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.client.session.aiohttp import AiohttpSession
@@ -2715,29 +2715,39 @@ async def daily_code(message: types.Message, state: FSMContext):
         await message.answer("📅 Сначала напиши свою дату рождения в формате ДД.ММ.ГГГГ 👇", reply_markup=cancel_keyboard())
         await state.set_state(MatrixForm.waiting_own_date)
         return
-    today_str = datetime.now().strftime("%Y-%m-%d")
-    if last_daily == today_str and uid not in ADMIN_IDS:
-        await message.answer("🌙 Твой личный Код дня на сегодня уже открыт (1 раз в сутки). Возвращайся завтра 👇", reply_markup=buy_keyboard())
-        return
     now = datetime.now()
+    is_tomorrow = now.hour >= 19
+    target_dt = now + timedelta(days=1) if is_tomorrow else now
+    target_key = target_dt.strftime("%Y-%m-%d")
+    day_word = "завтра" if is_tomorrow else "сегодня"
+    if last_daily == target_key and uid not in ADMIN_IDS:
+        await message.answer(
+            f"🌙 Твой личный Код дня на {target_dt.strftime('%d.%m.%Y')} уже открыт (1 раз в сутки). Следующий откроется завтра после 19:00 👇",
+            reply_markup=buy_keyboard(),
+        )
+        return
+    weekdays_ru = ("понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье")
+    wday_str = weekdays_ru[target_dt.weekday()]
     m = calculate_matrix_verified(*parsed)
-    day_energy = reduce_22(m["raw"]["a"] + reduce_22(now.day) + reduce_22(now.month) + reduce_22(sum(int(ch) for ch in str(now.year))))
-    wait_msg = await message.answer("🌅 Считаю твой фокус на сегодняшний день...")
+    day_energy = reduce_22(m["raw"]["a"] + reduce_22(target_dt.day) + reduce_22(target_dt.month) + reduce_22(sum(int(ch) for ch in str(target_dt.year))))
+    wait_msg = await message.answer(f"🌅 Считаю твой фокус на {day_word} ({target_dt.strftime('%d.%m.%Y')})...")
     try:
-        data_txt = f"Дата рождения: {m['date']} | Центр: {m['center']} | Сегодня: {now.strftime('%d.%m.%Y')} | Энергия дня: {day_energy}"
+        data_txt = f"Дата рождения: {m['date']} | Центр: {m['center']} | Целевая дата ({day_word}): {target_dt.strftime('%d.%m.%Y')} ({wday_str}) | Энергия дня: {day_energy}"
         sys_p = build_system_prompt(gender=gender, name=cname, force_neutral=False, has_minor=m["is_minor"])
         report = await call_gemini(
             sys_p,
-            f"Дай короткий, живой Код дня на сегодня ({now.strftime('%d.%m.%Y')}, до 900 символов) строго в НАСТОЯЩЕМ и БЛИЖАЙШЕМ БУДУЩЕМ времени (на предстоящий день): "
+            f"Дай короткий, живой Код дня на {day_word} ({target_dt.strftime('%d.%m.%Y')}, {wday_str}, до 900 символов) строго в НАСТОЯЩЕМ и БЛИЖАЙШЕМ БУДУЩЕМ времени (на предстоящий день; день недели — строго {wday_str}!): "
             "1) На что сделать ставку; 2) Где не тратить нервы; 3) Приятное действие на день.\n\nЦифры:\n" + data_txt,
             temp=0.65,
         )
 
-        cursor.execute("UPDATE users SET last_daily_date = ? WHERE user_id = ?", (today_str, uid))
+        cursor.execute("UPDATE users SET last_daily_date = ? WHERE user_id = ?", (target_key, uid))
         conn.commit()
-        await wait_msg.edit_text(f"🎁 ТВОЙ КОД ДНЯ НА {now.strftime('%d.%m.%Y')}\n\n{report}")
+        title_tag = f"НА ЗАВТРА ({target_dt.strftime('%d.%m.%Y')}, {wday_str})" if is_tomorrow else f"НА {target_dt.strftime('%d.%m.%Y')} ({wday_str})"
+        await wait_msg.edit_text(f"🎁 ТВОЙ КОД ДНЯ {title_tag}\n\n{report}")
     except Exception as e:
         await wait_msg.edit_text(f"⚠️ Сбой связи ({e}), попробуй ещё раз.")
+
         
 @dp.message(F.text == "💳 Баланс и Профиль")
 async def show_balance(message: types.Message, state: FSMContext):
